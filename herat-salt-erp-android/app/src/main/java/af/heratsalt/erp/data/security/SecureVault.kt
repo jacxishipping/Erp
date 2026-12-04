@@ -136,6 +136,6 @@ class SecureVault(context: Context) {
         private const val KEY_BIOMETRIC = "biometric_enabled"
         private const val KEY_PIN_SALT = "pin_salt"
         private const val KEY_PIN_HASH = "pin_hash"
-        const val DEFAULT_SERVER_URL = "http://10.0.2.2:3000/"
+        const val DEFAULT_SERVER_URL = "https://erp-eggl.vercel.app/"
     }
 }

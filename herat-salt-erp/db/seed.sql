@@ -4,12 +4,7 @@
 
 INSERT INTO users (full_name, email, phone, tazkira_no, role, password_hash, preferred_lang)
 VALUES
-  ('Abdul Hameed Faizi', 'owner@heratsalt.af', '+93799000101', '1380-0101-10001', 'MINE_OWNER', 'DISABLED', 'fa'),
-  ('Eng. Ahmadullah Noori', 'ops@heratsalt.af', '+93799000102', '1391-0512-33104', 'SITE_OPS_MANAGER', 'DISABLED', 'fa'),
-  ('Fardin Ahmadi', 'kanta@heratsalt.af', '+93799000103', '1399-1104-60122', 'WEIGHBRIDGE_CLERK', 'DISABLED', 'fa'),
-  ('Eng. Jawid Sadat', 'warehouse@heratsalt.af', '+93799000104', '1394-0309-44102', 'WAREHOUSE_OFFICER', 'DISABLED', 'fa'),
-  ('Mirwais Sultani', 'finance@heratsalt.af', '+93799000105', '1392-0718-88210', 'FINANCE_OFFICER', 'DISABLED', 'en'),
-  ('Dr. Zabiullah Rahimi', 'hse@heratsalt.af', '+93799000106', '1393-0422-71903', 'HSE_COMPLIANCE_OFFICER', 'DISABLED', 'ps')
+  ('Abdul Hameed Faizi', 'owner@heratsalt.af', '+93799000101', '1380-0101-10001', 'MINE_OWNER', 'DISABLED', 'fa')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO exchange_rates (rate_date, usd_to_afn, source)

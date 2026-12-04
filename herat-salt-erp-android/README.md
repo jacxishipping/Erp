@@ -11,12 +11,21 @@ Native Android field & executive ERP application for **Ghoryan & Kuhsan** salt m
 - **Trilingual EN / Dari (دری) / Pashto (پښتو) + Automatic RTL**: Instant language switching and RTL layout mirroring with zero restart.
 - **Fast Field Security**: Keystore-backed `EncryptedSharedPreferences` for JWT tokens and salted 4-digit PINs plus hardware `BiometricPrompt` fingerprint/face unlock.
 
-## Quick Start (Android Studio)
+## Pre-Configured Server URL
 
+- Default server URL: `https://erp-eggl.vercel.app/`
+- You can change or override the server URL anytime on the sign-in screen or in **More -> Settings**.
+
+## Build the Installable APK
+
+### Option 1: One-Click Cloud Build (GitHub Actions — No Android Studio Needed)
+1. Push this repository to GitHub.
+2. Open the **Actions** tab → **Build Herat Salt ERP Android APK** → click **Run workflow**.
+3. Download the `HeratSaltERP-android-apk` artifact (`HeratSaltERP-debug.apk`) and install it on your Android 8.0+ (API 26+) phone.
+
+### Option 2: Local Build (Android Studio / Command Line)
 1. Open `/herat-salt-erp-android` in **Android Studio Ladybug (2024.2+)** with JDK 17 and Android SDK 35.
-2. Allow Gradle to sync dependencies automatically.
-3. Run on an Android 8.0+ (API 26+) device or emulator, or build a debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-4. To connect to your live `herat-salt-erp` web server, enter your server URL (e.g. `https://erp.heratsalt.af` or `http://10.0.2.2:3000` on Android Emulator) on the sign-in screen or in **More -> Settings**.
+2. Allow Gradle to sync dependencies automatically, or run:
+   - **Windows**: `build-apk.bat`
+   - **macOS / Linux**: `bash build-apk.sh` (or `gradle assembleDebug`)
+3. Find the compiled APK at `app/build/outputs/apk/debug/app-debug.apk`.

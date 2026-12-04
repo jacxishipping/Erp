@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Vazirmatn } from "next/font/google";
+import Script from "next/script";
 import { SwRegistrar } from "@/components/SwRegistrar";
 import "./globals.css";
 
@@ -41,6 +42,7 @@ export default function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable} ${vazirmatn.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <Script src="/ext-guard.js" strategy="beforeInteractive" />
         <SwRegistrar />
         {children}
       </body>

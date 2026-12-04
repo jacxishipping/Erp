@@ -159,7 +159,7 @@ fun LoginScreen(
                 value = serverUrl,
                 onValueChange = { serverUrl = it },
                 label = s.serverUrlLabel,
-                placeholder = "https://erp.heratsalt.af",
+                placeholder = "https://erp-eggl.vercel.app",
                 keyboardType = KeyboardType.Uri,
                 leadingIcon = Icons.Rounded.Dns,
             )
