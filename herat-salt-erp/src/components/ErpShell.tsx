@@ -1197,7 +1197,7 @@ export function ErpShell() {
       )}
 
       {(showLogin || !jwtToken) && (
-        <LoginModal text={t.login} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(formatTranslationTemplate(t.shell.signedInAs, { name: auth.fullName })); }} />
+        <LoginModal text={t.login} lang={lang} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(formatTranslationTemplate(t.shell.signedInAs, { name: auth.fullName })); }} />
       )}
 
       {toastMsg && (

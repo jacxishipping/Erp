@@ -1,12 +1,16 @@
 import crypto from "node:crypto";
 import { Pool } from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl =
+  process.env.POSTGRES_URL?.trim() ||
+  process.env.PRISMA_DATABASE_URL?.trim() ||
+  process.env.DATABASE_URL?.trim() ||
+  process.env.DATABASE_URL_POOLED?.trim();
 const email = process.env.ERP_BOOTSTRAP_EMAIL?.trim().toLowerCase();
 const password = process.env.ERP_BOOTSTRAP_PASSWORD;
 
 if (!databaseUrl || !email || !password) {
-  throw new Error("Set DATABASE_URL, ERP_BOOTSTRAP_EMAIL, and ERP_BOOTSTRAP_PASSWORD.");
+  throw new Error("Set DATABASE_URL (or POSTGRES_URL / PRISMA_DATABASE_URL), ERP_BOOTSTRAP_EMAIL, and ERP_BOOTSTRAP_PASSWORD.");
 }
 if (password.length < 14) {
   throw new Error("The bootstrap password must be at least 14 characters.");

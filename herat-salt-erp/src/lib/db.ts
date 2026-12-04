@@ -9,17 +9,36 @@ import {
 
 const globalForPg = globalThis as unknown as { pgPool?: Pool };
 
+export function getDatabaseUrl(): string | null {
+  const candidates = [
+    process.env.DATABASE_URL_POOLED,
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.PRISMA_DATABASE_URL,
+  ];
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (trimmed) return trimmed;
+  }
+  return null;
+}
+
 export function isPostgresConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return Boolean(getDatabaseUrl());
 }
 
 export function getPgPool(): Pool | null {
-  if (!process.env.DATABASE_URL) return null;
+  const connectionString = getDatabaseUrl();
+  if (!connectionString) return null;
   if (!globalForPg.pgPool) {
+    const needsSsl =
+      /sslmode=(require|verify-ca|verify-full)/i.test(connectionString) ||
+      /\.prisma\.io|\.neon\.tech|\.supabase\.co/i.test(connectionString);
     globalForPg.pgPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 10,
       idleTimeoutMillis: 30_000,
+      ...(needsSsl ? { ssl: { rejectUnauthorized: true } } : {}),
     });
   }
   return globalForPg.pgPool;
@@ -61,6 +80,104 @@ export async function verifyUserPasswordPg(
     role: row.role as UserRole,
     preferredLang: (row.preferred_lang || "en") as "en" | "fa" | "ps",
   };
+}
+
+export async function needsFirstRunOwnerSetupPg(): Promise<boolean> {
+  const pool = getPgPool();
+  if (!pool) return false;
+  const res = await pool.query(
+    "SELECT COUNT(*)::int AS cnt FROM users WHERE is_active = TRUE AND password_hash <> 'DISABLED'"
+  );
+  return Number(res.rows[0]?.cnt ?? 0) === 0;
+}
+
+export class FirstRunSetupRoleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FirstRunSetupRoleError";
+  }
+}
+
+export async function claimFirstRunMineOwnerPg(params: {
+  email: string;
+  password: string;
+  fullName?: string;
+}): Promise<{
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  preferredLang: "en" | "fa" | "ps";
+} | null> {
+  const pool = getPgPool();
+  if (!pool) return null;
+
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const cleanName = params.fullName?.trim() || "";
+  const passwordHash = hashPasswordScrypt(params.password);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Serialize concurrent first-run setup calls so only one caller can ever claim ownership.
+    await client.query("SELECT pg_advisory_xact_lock(784512341)");
+
+    const activeCount = await client.query(
+      "SELECT COUNT(*)::int AS cnt FROM users WHERE is_active = TRUE AND password_hash <> 'DISABLED'"
+    );
+    if (Number(activeCount.rows[0]?.cnt ?? 0) > 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const existing = await client.query(
+      "SELECT id, email, full_name, role, is_active, preferred_lang FROM users WHERE lower(email) = lower($1) LIMIT 1",
+      [normalizedEmail]
+    );
+
+    let row: Record<string, unknown>;
+    if (existing.rows[0]) {
+      const found = existing.rows[0];
+      if (found.role !== "MINE_OWNER" || !found.is_active) {
+        await client.query("ROLLBACK");
+        throw new FirstRunSetupRoleError(
+          "Use owner@heratsalt.af or a new administrator email for initial setup."
+        );
+      }
+      const updated = await client.query(
+        `UPDATE users
+         SET password_hash = $1,
+             full_name = CASE WHEN $2 <> '' THEN $2 ELSE full_name END,
+             updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, email, full_name, role, preferred_lang`,
+        [passwordHash, cleanName, found.id]
+      );
+      row = updated.rows[0];
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO users (full_name, email, role, password_hash, preferred_lang, is_active)
+         VALUES ($1, $2, 'MINE_OWNER', $3, 'en', TRUE)
+         RETURNING id, email, full_name, role, preferred_lang`,
+        [cleanName || "Mine Owner", normalizedEmail, passwordHash]
+      );
+      row = inserted.rows[0];
+    }
+
+    await client.query("COMMIT");
+    return {
+      id: String(row.id),
+      email: String(row.email),
+      fullName: String(row.full_name),
+      role: row.role as UserRole,
+      preferredLang: (row.preferred_lang || "en") as "en" | "fa" | "ps",
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function checkPostgresHealth(): Promise<{
