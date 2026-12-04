@@ -57,16 +57,16 @@ fun ProcessingWarehousesScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Total stock" to Localization.formatMt(totalStockMt),
-                        "Capacity" to "${((totalStockMt / totalCapacityMt) * 100).toInt()}%",
-                        "Batches" to "${state.erp.processingBatches.size}",
+                        s.totalStockLabel to Localization.formatMt(totalStockMt),
+                        s.capacityLabel to "${((totalStockMt / totalCapacityMt) * 100).toInt()}%",
+                        s.batchesTab to "${state.erp.processingBatches.size}",
                     ),
                 )
             }
 
             item {
                 MineSegmentedTabs(
-                    items = listOf("STOCK" to "Stock", "BATCHES" to "Batches", "TRANSFERS" to "Transfers"),
+                    items = listOf("STOCK" to s.stockTab, "BATCHES" to s.batchesTab, "TRANSFERS" to s.transfersTab),
                     selected = tab,
                     onSelect = { tab = it },
                 )
@@ -254,9 +254,9 @@ fun QcLabScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Lab tests" to "${state.erp.qcLabTests.size}",
-                        "Passed" to "$passedCount",
-                        "Pass rate" to "${if (state.erp.qcLabTests.isEmpty()) 0 else (passedCount * 100 / state.erp.qcLabTests.size)}%",
+                        s.labTestsLabel to "${state.erp.qcLabTests.size}",
+                        s.passedLabel to "$passedCount",
+                        s.passRateLabel to "${if (state.erp.qcLabTests.isEmpty()) 0 else (passedCount * 100 / state.erp.qcLabTests.size)}%",
                     ),
                 )
             }
@@ -272,7 +272,7 @@ fun QcLabScreen(
                                 MineCodeTag(t.testCode)
                                 Text(t.batchCode, style = MonoMetaStyle, color = c.textSecondary)
                             }
-                            MineStatusBadge(t.status, if (t.status == "PASSED") StatusTone.POSITIVE else StatusTone.NEGATIVE)
+                            MineStatusBadge(Localization.statusLabel(t.status, state.lang), if (t.status == "PASSED") StatusTone.POSITIVE else StatusTone.NEGATIVE)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("NaCl: ${t.naClPurityPct}% · Iodine: ${t.iodinePpm} ppm · Moisture: ${t.moisturePct}%", style = MonoMetaStyle, color = c.textPrimary)
@@ -353,15 +353,15 @@ fun ConsumableStoresScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Total SKUs" to "${state.erp.consumables.size}",
-                        "Reorder alerts" to "$lowCount",
-                        "Healthy" to "${state.erp.consumables.size - lowCount}",
+                        s.allSkusLabel to "${state.erp.consumables.size}",
+                        s.reorderLabel to "$lowCount",
+                        s.inStockLabel to "${state.erp.consumables.size - lowCount}",
                     ),
                 )
             }
             item {
                 MineSegmentedTabs(
-                    items = listOf("ALL" to "All SKUs (${state.erp.consumables.size})", "LOW" to "Low stock ($lowCount)"),
+                    items = listOf("ALL" to "${s.allSkusLabel} (${state.erp.consumables.size})", "LOW" to "${s.lowStockLabel} ($lowCount)"),
                     selected = filterMode,
                     onSelect = { filterMode = it },
                 )
@@ -376,7 +376,7 @@ fun ConsumableStoresScreen(
                     MineCard(contentPadding = PaddingValues(14.dp), accentBorder = low) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             MineCodeTag(item.skuCode)
-                            MineStatusBadge(if (low) "Reorder" else "In Stock", if (low) StatusTone.WARNING else StatusTone.POSITIVE)
+                            MineStatusBadge(if (low) s.reorderLabel else s.inStockLabel, if (low) StatusTone.WARNING else StatusTone.POSITIVE)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(item.itemName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -458,9 +458,9 @@ fun ExportShipmentsScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Shipments" to "${state.erp.exportShipments.size}",
-                        "Export MT" to Localization.formatMt(totalExportMt),
-                        "Cleared" to "$clearedCount",
+                        s.shipmentsLabel to "${state.erp.exportShipments.size}",
+                        s.dispatchedLabel to Localization.formatMt(totalExportMt),
+                        s.clearedLabel to "$clearedCount",
                     ),
                 )
             }
@@ -478,7 +478,7 @@ fun ExportShipmentsScreen(
                     MineCard(contentPadding = PaddingValues(14.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             MineCodeTag(exp.shipmentCode)
-                            MineStatusBadge(exp.status.replace('_', ' '), tone)
+                            MineStatusBadge(Localization.statusLabel(exp.status, state.lang), tone)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(exp.buyerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -487,7 +487,7 @@ fun ExportShipmentsScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("${exp.truckPlate} · ${Localization.formatMt(exp.tonnageMt)}", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
                             if (exp.status != "DELIVERED") {
-                                MineSecondaryButton("Advance stage", onClick = { onAdvanceStatus(exp.shipmentCode) })
+                                MineSecondaryButton(s.advanceStageAction, onClick = { onAdvanceStatus(exp.shipmentCode) })
                             }
                         }
                     }

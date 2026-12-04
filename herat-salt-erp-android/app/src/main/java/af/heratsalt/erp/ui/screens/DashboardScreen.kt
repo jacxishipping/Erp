@@ -133,7 +133,7 @@ fun DashboardScreen(
                         value = if (state.permissions.canViewFinancials) {
                             Localization.formatMoney(grossRevenueAfn, state.currency, erp.usdToAfn)
                         } else {
-                            "Restricted"
+                            s.restrictedLabel
                         },
                         subtitle = "FX 1 USD = ${erp.usdToAfn} AFN",
                         accentValue = state.permissions.canViewFinancials,
@@ -261,8 +261,8 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ChartLegendItem(label = "Extracted", color = c.accent)
-                            ChartLegendItem(label = "Dispatched", color = c.sky)
+                            ChartLegendItem(label = s.extractedLabel, color = c.accent)
+                            ChartLegendItem(label = s.dispatchedLabel, color = c.sky)
                         }
                         Text(
                             text = "${activePoint.day} · ${Localization.formatMt(activePoint.extractedMt)}",

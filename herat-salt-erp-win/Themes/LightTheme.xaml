@@ -1,38 +1,42 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- AI Bridge UI — Refined Light Theme Tokens -->
-    <Color x:Key="BgMainColor">#F4F6FA</Color>
+    <!-- The Mine Office — Warm Paper WCAG AA+ Light Theme Tokens (synced with Web & Android DESIGN.md) -->
+    <Color x:Key="BgMainColor">#F6F3ED</Color>
     <Color x:Key="BgSidebarColor">#FFFFFF</Color>
     <Color x:Key="BgCardColor">#FFFFFF</Color>
-    <Color x:Key="BgElevatedColor">#EEF2F7</Color>
-    <Color x:Key="BgInputColor">#F8FAFC</Color>
-    <Color x:Key="BgTerminalColor">#0B0F1A</Color>
+    <Color x:Key="BgElevatedColor">#EDE9E2</Color>
+    <Color x:Key="BgInputColor">#F9F7F3</Color>
+    <Color x:Key="BgTerminalColor">#F0ECE4</Color>
     <Color x:Key="ComboPopupBgColor">#FFFFFF</Color>
 
-    <Color x:Key="BorderHairColor">#E2E8F0</Color>
-    <Color x:Key="BorderHoverColor">#CBD5E1</Color>
+    <Color x:Key="BorderHairColor">#1A1C1914</Color>
+    <Color x:Key="BorderHoverColor">#2E1C1914</Color>
 
-    <Color x:Key="TextPrimaryColor">#0F172A</Color>
-    <Color x:Key="TextSecondaryColor">#475569</Color>
-    <Color x:Key="TextMutedColor">#64748B</Color>
+    <Color x:Key="TextPrimaryColor">#1C1914</Color>
+    <Color x:Key="TextSecondaryColor">#4D4841</Color>
+    <Color x:Key="TextMutedColor">#6E6860</Color>
 
-    <Color x:Key="NavActiveBgColor">#EEF2FF</Color>
-    <Color x:Key="NavActiveTextColor">#3730A3</Color>
+    <Color x:Key="NavActiveBgColor">#1AB48E28</Color>
+    <Color x:Key="NavActiveTextColor">#836414</Color>
 
-    <Color x:Key="AccentColor">#4F46E5</Color>
-    <Color x:Key="AccentHoverColor">#4338CA</Color>
-    <Color x:Key="SuccessColor">#059669</Color>
-    <Color x:Key="SuccessBgColor">#18059669</Color>
-    <Color x:Key="WarningColor">#D97706</Color>
-    <Color x:Key="WarningBgColor">#18D97706</Color>
-    <Color x:Key="DangerColor">#DC2626</Color>
-    <Color x:Key="DangerBgColor">#18DC2626</Color>
+    <!-- Accent: Deep Salt Crystal Brass (WCAG AA+) -->
+    <Color x:Key="AccentColor">#B48E28</Color>
+    <Color x:Key="AccentHoverColor">#9A771D</Color>
+    <Color x:Key="AccentOnColor">#FFFFFF</Color>
 
-    <Color x:Key="RowAltColor">#F8FAFC</Color>
-    <Color x:Key="RowHoverColor">#EEF2FF</Color>
-    <Color x:Key="RowSelectedColor">#E0E7FF</Color>
-    <Color x:Key="ScrollThumbColor">#CBD5E1</Color>
-    <Color x:Key="ScrollThumbHoverColor">#94A3B8</Color>
+    <!-- Semantic Status Tokens (WCAG AA+ on Warm Paper) -->
+    <Color x:Key="SuccessColor">#15803D</Color>
+    <Color x:Key="SuccessBgColor">#1715803D</Color>
+    <Color x:Key="WarningColor">#B45309</Color>
+    <Color x:Key="WarningBgColor">#17B45309</Color>
+    <Color x:Key="DangerColor">#BE123C</Color>
+    <Color x:Key="DangerBgColor">#17BE123C</Color>
+
+    <Color x:Key="RowAltColor">#FAF8F4</Color>
+    <Color x:Key="RowHoverColor">#14B48E28</Color>
+    <Color x:Key="RowSelectedColor">#22B48E28</Color>
+    <Color x:Key="ScrollThumbColor">#D2CBC0</Color>
+    <Color x:Key="ScrollThumbHoverColor">#B2A99C</Color>
 
     <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}" />
     <SolidColorBrush x:Key="BgSidebarBrush" Color="{StaticResource BgSidebarColor}" />
@@ -50,6 +54,7 @@
     <SolidColorBrush x:Key="NavActiveTextBrush" Color="{StaticResource NavActiveTextColor}" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+    <SolidColorBrush x:Key="AccentOnBrush" Color="{StaticResource AccentOnColor}" />
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="SuccessBgBrush" Color="{StaticResource SuccessBgColor}" />
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />

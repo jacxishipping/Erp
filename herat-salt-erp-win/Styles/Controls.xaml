@@ -102,14 +102,14 @@
         <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderHairBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="16" />
     </Style>
 
-    <!-- Obsidian Terminal -->
+    <!-- Mineral Terminal -->
     <Style x:Key="TerminalBoxStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource BgTerminalBrush}" />
-        <Setter Property="BorderBrush" Value="#26334155" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="14" />
@@ -184,11 +184,11 @@
     <!-- Primary Tactile Button (supports optional Segoe MDL2 Icon via Tag) -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentOnBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="12,7" />
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="MinHeight" Value="34" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Template">
@@ -335,7 +335,7 @@
     <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
         <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-        <Setter Property="BorderBrush" Value="#55EF4444" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
     </Style>
 
     <!-- Dark/Light SaaS Input TextBox -->
@@ -474,13 +474,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Border x:Name="Track" Width="36" Height="20" CornerRadius="10" Background="#334155">
-                        <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White"
+                    <Border x:Name="Track" Width="36" Height="20" CornerRadius="10" Background="{DynamicResource BorderHoverBrush}">
+                        <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{DynamicResource TextPrimaryBrush}"
                                  HorizontalAlignment="Left" Margin="3,0,0,0" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource AccentOnBrush}" />
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                             <Setter TargetName="Knob" Property="Margin" Value="0,0,3,0" />
                         </Trigger>

@@ -122,9 +122,9 @@ fun WeighbridgeScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Active loads" to "${activeTickets.size}",
-                        "Dispatched" to Localization.formatMt(totalActiveMt),
-                        "Shift value" to if (state.permissions.canViewFinancials) {
+                        s.activeLoads to "${activeTickets.size}",
+                        s.dispatchedLabel to Localization.formatMt(totalActiveMt),
+                        s.shiftValue to if (state.permissions.canViewFinancials) {
                             Localization.formatMoney(totalActiveAfn, state.currency, state.erp.usdToAfn)
                         } else "—",
                     ),
@@ -278,7 +278,7 @@ private fun TicketCard(
                     MineStatusBadge("Offline", StatusTone.WARNING)
                 }
             }
-            MineStatusBadge(ticket.status.name.replace('_', ' '), tone)
+            MineStatusBadge(Localization.statusLabel(ticket.status.name, state.lang), tone)
         }
 
         Spacer(Modifier.height(10.dp))
@@ -387,7 +387,7 @@ private fun GuidedWeighbridgeWizard(
     ) {
         Text(s.ticketWizardTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         MineStepperHeader(
-            steps = listOf("Truck", "Grade", "Weight"),
+            steps = listOf(s.stepShortTruck, s.stepShortGrade, s.stepShortWeight),
             currentStep = step,
             onStepClick = { step = it },
         )
@@ -398,8 +398,8 @@ private fun GuidedWeighbridgeWizard(
             1 -> {
                 MineSegmentedTabs(
                     items = listOf(
-                        TicketDirection.OUTBOUND_DISPATCH to "Outbound Sale",
-                        TicketDirection.INBOUND_SUPPLY to "Inbound Haul",
+                        TicketDirection.OUTBOUND_DISPATCH to s.outboundSale,
+                        TicketDirection.INBOUND_SUPPLY to s.inboundHaul,
                     ),
                     selected = direction,
                     onSelect = { direction = it },
@@ -407,7 +407,7 @@ private fun GuidedWeighbridgeWizard(
 
                 // One-tap recent truck + driver quick-fill for dusty weighbridge cabins
                 if (recentTrucks.isNotEmpty()) {
-                    Text("Recent trucks", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                    Text(s.recentTrucks, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(recentTrucks, key = { it.id }) { recent ->
                             val selected = truckPlate.equals(recent.truckPlate, ignoreCase = true)
@@ -438,7 +438,7 @@ private fun GuidedWeighbridgeWizard(
 
                 // One-tap buyer quick-pick
                 if (state.erp.customers.isNotEmpty()) {
-                    Text("Saved buyers", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                    Text(s.savedBuyers, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                     MineFilterRow(
                         items = state.erp.customers.map { it.companyName to it.companyName },
                         selected = counterparty,
@@ -447,7 +447,7 @@ private fun GuidedWeighbridgeWizard(
                 }
                 MineTextField(counterparty, { counterparty = it }, s.counterparty, placeholder = "Buyer / Wholesaler")
                 MineFilterRow(
-                    items = listOf("CASH" to "Cash", "HAWALA" to "Hawala", "BANK_TRANSFER" to "Bank"),
+                    items = listOf("CASH" to s.cashLabel, "HAWALA" to s.hawalaLabel, "BANK_TRANSFER" to s.bankLabel),
                     selected = paymentMethod,
                     onSelect = { paymentMethod = it },
                 )
@@ -456,7 +456,7 @@ private fun GuidedWeighbridgeWizard(
                 }
             }
             2 -> {
-                Text("Salt grade", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Text(s.saltGradeLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SaltGrade.entries.forEach { g ->
                         val active = g == saltGrade
@@ -486,14 +486,14 @@ private fun GuidedWeighbridgeWizard(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("Destination corridor", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Text(s.destinationLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 MineFilterRow(
                     items = DestinationType.entries.map { it to Localization.destinationLabel(it, state.lang) },
                     selected = destination,
                     onSelect = { destination = it },
                 )
                 MineTextField(destinationDetail, { destinationDetail = it }, "Border / depot detail", placeholder = "Islam Qala Gate -> Mashhad")
-                Text("Source mine zone", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Text(s.sourceZoneLabel, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 MineFilterRow(
                     items = state.erp.zones.map { it.code to it.code },
                     selected = zoneCode,
@@ -662,7 +662,7 @@ private fun TicketDetailSheet(
                 Text("${ticket.truckPlate} · ${ticket.driverName}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             MineStatusBadge(
-                ticket.status.name.replace('_', ' '),
+                Localization.statusLabel(ticket.status.name, state.lang),
                 when (ticket.status) {
                     TicketStatus.ACTIVE -> StatusTone.POSITIVE
                     TicketStatus.VOID_PENDING -> StatusTone.WARNING
@@ -674,9 +674,9 @@ private fun TicketDetailSheet(
         // Prominent Weight Triad Block (Gross / Tare / Net)
         MineSummaryStrip(
             items = listOf(
-                "Gross" to Localization.formatKg(ticket.grossWeightKg),
-                "Tare" to Localization.formatKg(ticket.tareWeightKg),
-                "Net MT" to Localization.formatMt(ticket.netWeightMt),
+                s.grossLabel to Localization.formatKg(ticket.grossWeightKg),
+                s.tareLabel to Localization.formatKg(ticket.tareWeightKg),
+                s.netMtLabel to Localization.formatMt(ticket.netWeightMt),
             ),
         )
 
@@ -707,17 +707,17 @@ private fun TicketDetailSheet(
 
         // Summary Specs with crisp hairline dividers
         MineCard(contentPadding = PaddingValues(14.dp)) {
-            DetailSpecRow("Buyer", ticket.counterpartyName)
+            DetailSpecRow(s.buyerLabel, ticket.counterpartyName)
             DetailSpecDivider()
-            DetailSpecRow("Salt grade", Localization.saltGradeLabel(ticket.saltGrade, state.lang))
+            DetailSpecRow(s.saltGradeLabel, Localization.saltGradeLabel(ticket.saltGrade, state.lang))
             DetailSpecDivider()
-            DetailSpecRow("Destination", "${Localization.destinationLabel(ticket.destinationType, state.lang)} (${ticket.destinationDetail})")
+            DetailSpecRow(s.destinationLabel, "${Localization.destinationLabel(ticket.destinationType, state.lang)} (${ticket.destinationDetail})")
             DetailSpecDivider()
-            DetailSpecRow("Total value", Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn), accentValue = true)
+            DetailSpecRow(s.shiftValue, Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn), accentValue = true)
             DetailSpecDivider()
-            DetailSpecRow("Payment", "${ticket.paymentMethod ?: "CASH"} ${ticket.hawalaRef ?: ""}".trim())
+            DetailSpecRow(s.paymentLabel, "${Localization.statusLabel(ticket.paymentMethod ?: "CASH", state.lang)} ${ticket.hawalaRef ?: ""}".trim())
             DetailSpecDivider()
-            DetailSpecRow("Operator", ticket.operatorName)
+            DetailSpecRow(s.operatorLabel, ticket.operatorName)
             if (!ticket.voidReason.isNullOrBlank()) {
                 DetailSpecDivider()
                 DetailSpecRow("Void reason", ticket.voidReason)
@@ -985,7 +985,7 @@ fun QrWaybillScannerScreen(
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = "Align waybill QR code inside frame",
+                        text = s.alignQrHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                     )
@@ -994,9 +994,9 @@ fun QrWaybillScannerScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = c.accent, modifier = Modifier.size(40.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text("Camera permission needed to scan QR codes", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Text(s.cameraPermissionMsg, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(14.dp))
-                    MinePrimaryButton("Grant camera access", onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) })
+                    MinePrimaryButton(s.grantCameraAction, onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) })
                 }
             }
         }
@@ -1044,12 +1044,12 @@ fun QrWaybillScannerScreen(
                 MineTextField(
                     value = manualInput,
                     onValueChange = { manualInput = it },
-                    label = "Manual ticket / hash check",
+                    label = s.manualQrLabel,
                     placeholder = "KNT-2026-001842",
                     modifier = Modifier.weight(1f),
                 )
                 MinePrimaryButton(
-                    text = "Verify",
+                    text = s.verifyAction,
                     enabled = manualInput.isNotBlank(),
                     onClick = {
                         lastScannedRaw = manualInput

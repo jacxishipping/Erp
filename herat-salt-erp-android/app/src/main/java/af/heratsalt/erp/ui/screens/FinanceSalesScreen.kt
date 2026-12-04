@@ -85,9 +85,9 @@ fun FinanceSalesScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Invoiced" to Localization.formatMoney(totalInvoicedAfn, state.currency, state.erp.usdToAfn),
-                        "Collected" to Localization.formatMoney(totalCollectedAfn, state.currency, state.erp.usdToAfn),
-                        "Due" to Localization.formatMoney(totalReceivableAfn, state.currency, state.erp.usdToAfn),
+                        s.invoicedLabel to Localization.formatMoney(totalInvoicedAfn, state.currency, state.erp.usdToAfn),
+                        s.collectedLabel to Localization.formatMoney(totalCollectedAfn, state.currency, state.erp.usdToAfn),
+                        s.dueLabel to Localization.formatMoney(totalReceivableAfn, state.currency, state.erp.usdToAfn),
                     ),
                 )
             }
@@ -222,7 +222,7 @@ fun FinanceSalesScreen(
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     MineCodeTag(inv.invoiceNumber)
-                                    MineStatusBadge(inv.status, tone)
+                                    MineStatusBadge(Localization.statusLabel(inv.status, state.lang), tone)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(inv.customerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -231,9 +231,9 @@ fun FinanceSalesScreen(
                                 HorizontalDivider(color = c.borderHair)
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Total: ${Localization.formatMoney(inv.totalAfn, state.currency, inv.lockedUsdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
+                                    Text("${s.invoicedLabel}: ${Localization.formatMoney(inv.totalAfn, state.currency, inv.lockedUsdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
                                     Text(
-                                        if (due > 0) "Due: ${Localization.formatMoney(due, state.currency, inv.lockedUsdToAfn)}" else "Settled",
+                                        if (due > 0) "${s.dueLabel}: ${Localization.formatMoney(due, state.currency, inv.lockedUsdToAfn)}" else s.settledLabel,
                                         style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (due > 0) c.warning else c.positive,
                                     )
@@ -260,7 +260,7 @@ fun FinanceSalesScreen(
                             MineCard(contentPadding = PaddingValues(14.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     MineCodeTag(entry.entryType.replace('_', ' '), accent = false)
-                                    MineStatusBadge(entry.method, if (entry.method == "HAWALA") StatusTone.SKY else StatusTone.NEUTRAL)
+                                    MineStatusBadge(Localization.statusLabel(entry.method, state.lang), if (entry.method == "HAWALA") StatusTone.SKY else StatusTone.NEUTRAL)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(entry.counterparty, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -301,11 +301,11 @@ fun FinanceSalesScreen(
                             MineCard(contentPadding = PaddingValues(14.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(roy.periodLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                    MineStatusBadge(roy.status, tone)
+                                    MineStatusBadge(Localization.statusLabel(roy.status, state.lang), tone)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "Extracted: ${Localization.formatMt(roy.extractedMt)} · Exported: ${Localization.formatMt(roy.exportedMt)}",
+                                    "${s.extractedLabel}: ${Localization.formatMt(roy.extractedMt)} · ${s.dispatchedLabel}: ${Localization.formatMt(roy.exportedMt)}",
                                     style = MonoMetaStyle,
                                     color = c.textSecondary,
                                 )
@@ -319,7 +319,7 @@ fun FinanceSalesScreen(
                                     )
                                     if (roy.status != "PAID" && state.permissions.canManageFinance) {
                                         MineSecondaryButton(
-                                            text = if (roy.status == "PENDING") "Mark Filed" else "Mark Paid",
+                                            text = if (roy.status == "PENDING") s.markFiledAction else s.markPaidAction,
                                             onClick = { onAdvanceRoyalty(roy.id) },
                                         )
                                     }

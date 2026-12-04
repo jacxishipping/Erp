@@ -122,9 +122,9 @@ fun MoreHubScreen(
         if (noMatches) {
             item {
                 MineEmptyState(
-                    title = "No matching modules",
-                    subtitle = "Try searching for Processing, QC, Customers, Accounting, or Settings.",
-                    actionLabel = "Clear search",
+                    title = s.noMatchingModules,
+                    subtitle = s.search,
+                    actionLabel = s.clearSearchAction,
                     onAction = { query = "" },
                     icon = Icons.Rounded.SearchOff,
                 )

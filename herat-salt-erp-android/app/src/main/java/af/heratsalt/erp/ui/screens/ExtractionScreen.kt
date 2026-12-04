@@ -61,9 +61,9 @@ fun ExtractionScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Today extracted" to Localization.formatMt(totalTodayMt),
-                        "Daily target" to "${((totalTodayMt / totalTargetMt) * 100).toInt()}%",
-                        "Fleet ready" to "$operationalFleet / ${state.erp.fleetAssets.size}",
+                        s.kpiExtracted to Localization.formatMt(totalTodayMt),
+                        s.dailyTarget to "${((totalTodayMt / totalTargetMt) * 100).toInt()}%",
+                        s.fleetReady to "$operationalFleet / ${state.erp.fleetAssets.size}",
                     ),
                 )
             }
@@ -191,7 +191,7 @@ fun ExtractionScreen(
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     MineCodeTag(asset.assetCode)
-                                    MineStatusBadge(asset.status.replace('_', ' '), tone)
+                                    MineStatusBadge(Localization.statusLabel(asset.status, state.lang), tone)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(asset.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -321,13 +321,13 @@ private fun GuidedExtractionWizard(
     ) {
         Text(s.logExtraction, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         MineStepperHeader(
-            steps = listOf("Zone & Shift", "Output & Crew"),
+            steps = listOf(s.stepShortZoneShift, s.stepShortOutputCrew),
             currentStep = step,
             onStepClick = { step = it },
         )
 
         if (step == 1) {
-            Text("Select mine zone", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            Text(s.selectMineZone, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             state.erp.zones.forEach { z ->
                 val active = z.id == selectedZone.id
                 Row(
@@ -349,14 +349,14 @@ private fun GuidedExtractionWizard(
                 }
             }
             MineSegmentedTabs(
-                items = listOf("SHIFT_A_DAY" to "Day Shift A", "SHIFT_B_NIGHT" to "Night Shift B"),
+                items = listOf("SHIFT_A_DAY" to s.dayShiftLabel, "SHIFT_B_NIGHT" to s.nightShiftLabel),
                 selected = shiftCode,
                 onSelect = { shiftCode = it },
             )
             MineSegmentedTabs(
                 items = listOf(
-                    ExtractionMethod.ROCK_BLASTING_CUTTING to "Rock Blasting",
-                    ExtractionMethod.SOLAR_EVAPORATION to "Solar Brine",
+                    ExtractionMethod.ROCK_BLASTING_CUTTING to s.rockBlastingLabel,
+                    ExtractionMethod.SOLAR_EVAPORATION to s.solarBrineLabel,
                 ),
                 selected = method,
                 onSelect = { method = it },

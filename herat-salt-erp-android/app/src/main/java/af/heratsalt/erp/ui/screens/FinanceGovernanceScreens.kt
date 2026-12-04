@@ -55,15 +55,15 @@ fun CustomersContractsScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Buyers" to "${state.erp.customers.size}",
-                        "Contracts" to "${state.erp.contracts.size}",
-                        "Receivable" to Localization.formatMoney(totalOutstanding, state.currency, state.erp.usdToAfn),
+                        s.customersTab to "${state.erp.customers.size}",
+                        s.contractsTab to "${state.erp.contracts.size}",
+                        s.dueLabel to Localization.formatMoney(totalOutstanding, state.currency, state.erp.usdToAfn),
                     ),
                 )
             }
             item {
                 MineSegmentedTabs(
-                    items = listOf("CUSTOMERS" to "Customers", "CONTRACTS" to "Contracts"),
+                    items = listOf("CUSTOMERS" to s.customersTab, "CONTRACTS" to s.contractsTab),
                     selected = tab,
                     onSelect = { tab = it },
                 )
@@ -218,7 +218,7 @@ fun AccountingGlScreen(
                 )
             }
             item {
-                MineSegmentedTabs(listOf("GL" to "Chart of Accounts", "JRN" to "Journals"), tab) { tab = it }
+                MineSegmentedTabs(listOf("GL" to s.chartOfAccountsTab, "JRN" to s.journalsTab), tab) { tab = it }
             }
             if (tab == "GL") {
                 if (state.erp.glAccounts.isEmpty()) {
@@ -324,8 +324,8 @@ fun MineExpensesScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Expenses" to "${state.erp.mineExpenses.size}",
-                        "Total spent" to Localization.formatMoney(totalExp, state.currency, state.erp.usdToAfn),
+                        s.modExpenses to "${state.erp.mineExpenses.size}",
+                        s.totalSpentLabel to Localization.formatMoney(totalExp, state.currency, state.erp.usdToAfn),
                     ),
                 )
             }
@@ -406,9 +406,9 @@ fun SupplierBillsScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Total bills" to "${state.erp.supplierBills.size}",
-                        "Unpaid" to "$unpaidCount",
-                        "Payable" to Localization.formatMoney(unpaidTotal, state.currency, state.erp.usdToAfn),
+                        s.modSuppliers to "${state.erp.supplierBills.size}",
+                        s.unpaid to "$unpaidCount",
+                        s.payableLabel to Localization.formatMoney(unpaidTotal, state.currency, state.erp.usdToAfn),
                     ),
                 )
             }
@@ -419,7 +419,7 @@ fun SupplierBillsScreen(
                     MineCard(contentPadding = PaddingValues(14.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             MineCodeTag(bill.billNumber)
-                            MineStatusBadge(bill.status, if (bill.status == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
+                            MineStatusBadge(Localization.statusLabel(bill.status, state.lang), if (bill.status == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(bill.supplierName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -428,7 +428,7 @@ fun SupplierBillsScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(Localization.formatMoney(bill.amountAfn, state.currency, state.erp.usdToAfn), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
                             if (bill.status != "PAID" && state.permissions.canManageFinance) {
-                                MinePrimaryButton("Pay bill", onClick = { onPayBill(bill.billNumber, "MOBILE-SETTLED") })
+                                MinePrimaryButton(s.payBillAction, onClick = { onPayBill(bill.billNumber, "MOBILE-SETTLED") })
                             }
                         }
                     }
@@ -485,9 +485,9 @@ fun GovernmentObligationsScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "Obligations" to "${state.erp.governmentObligations.size}",
-                        "Disbursed" to Localization.formatMoney(totalSpent, state.currency, state.erp.usdToAfn),
-                        "Committed" to Localization.formatMoney(totalBudget, state.currency, state.erp.usdToAfn),
+                        s.modObligations to "${state.erp.governmentObligations.size}",
+                        s.disbursedLabel to Localization.formatMoney(totalSpent, state.currency, state.erp.usdToAfn),
+                        s.committedLabel to Localization.formatMoney(totalBudget, state.currency, state.erp.usdToAfn),
                     ),
                 )
             }
@@ -501,7 +501,7 @@ fun GovernmentObligationsScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             MineCodeTag(ob.obligationCode)
                             MineStatusBadge(
-                                ob.status.replace('_', ' '),
+                                Localization.statusLabel(ob.status, state.lang),
                                 if (ob.status == "COMPLETED") StatusTone.POSITIVE else StatusTone.WARNING,
                             )
                         }

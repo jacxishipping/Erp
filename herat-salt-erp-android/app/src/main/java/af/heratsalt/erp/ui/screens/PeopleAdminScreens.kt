@@ -53,15 +53,15 @@ fun HrHseScreen(
             item {
                 MineSummaryStrip(
                     items = listOf(
-                        "HSE logs" to "${state.erp.hseIncidents.size}",
-                        "Check-ins" to "${state.erp.attendanceRecords.size}",
-                        "Unpaid staff" to "$pendingPayrollCount",
+                        s.hseSafetyTab to "${state.erp.hseIncidents.size}",
+                        s.attendanceTab to "${state.erp.attendanceRecords.size}",
+                        s.unpaid to "$pendingPayrollCount",
                     ),
                 )
             }
             item {
                 MineSegmentedTabs(
-                    items = listOf("HSE" to "HSE Safety", "ATTEND" to "Attendance", "PAYROLL" to "Payroll"),
+                    items = listOf("HSE" to s.hseSafetyTab, "ATTEND" to s.attendanceTab, "PAYROLL" to s.payrollTab),
                     selected = tab,
                     onSelect = { tab = it },
                 )
@@ -83,7 +83,7 @@ fun HrHseScreen(
                                         MineCodeTag(inc.zoneCode)
                                         Text(inc.incidentType.replace('_', ' '), style = MonoMetaStyle, color = c.textSecondary)
                                     }
-                                    MineStatusBadge(inc.severity, tone)
+                                    MineStatusBadge(Localization.statusLabel(inc.severity, state.lang), tone)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(inc.description, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
@@ -106,19 +106,19 @@ fun HrHseScreen(
                                     Text("${emp.employeeCode} · ${emp.roleTitle}", style = MonoMetaStyle, color = c.textMuted)
                                 }
                                 MineSecondaryButton(
-                                    text = "Check In",
+                                    text = s.checkInAction,
                                     icon = Icons.Rounded.HowToReg,
                                     onClick = { onLogAttendance(emp.employeeCode, emp.fullName, "SHIFT_A_DAY", "PRESENT") },
                                 )
                             }
                         }
                     }
-                    item { MineSectionHeader("Recent check-ins", trailingText = "${state.erp.attendanceRecords.size}") }
+                    item { MineSectionHeader(s.attendanceTab, trailingText = "${state.erp.attendanceRecords.size}") }
                     items(state.erp.attendanceRecords.take(8), key = { it.id }) { att ->
                         MineCard(contentPadding = PaddingValues(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("${att.fullName} (${att.employeeCode})", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                                MineStatusBadge(att.status, StatusTone.POSITIVE)
+                                MineStatusBadge(Localization.statusLabel(att.status, state.lang), StatusTone.POSITIVE)
                             }
                             Spacer(Modifier.height(2.dp))
                             Text("${att.shiftCode} · ${att.checkInAt.take(16).replace('T', ' ')}", style = MonoMetaStyle, color = c.textMuted)
@@ -133,7 +133,7 @@ fun HrHseScreen(
                                     MineCodeTag(emp.employeeCode)
                                     Text(emp.roleTitle, style = MonoMetaStyle, color = c.textSecondary)
                                 }
-                                MineStatusBadge(emp.salaryStatus, if (emp.salaryStatus == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
+                                MineStatusBadge(Localization.statusLabel(emp.salaryStatus, state.lang), if (emp.salaryStatus == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(emp.fullName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
@@ -142,7 +142,7 @@ fun HrHseScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Net: ${Localization.formatMoney(emp.netPayableAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
                                 if (emp.salaryStatus != "PAID" && state.permissions.canManagePayroll) {
-                                    MinePrimaryButton("Pay salary", onClick = { onPaySalary(emp.id) })
+                                    MinePrimaryButton(s.paySalaryAction, onClick = { onPaySalary(emp.id) })
                                 }
                             }
                         }
@@ -402,8 +402,8 @@ fun SettingsScreen(
                     if (state.hasPinConfigured) {
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MineSecondaryButton("Lock now", icon = Icons.Rounded.Lock, onClick = onLockNow, modifier = Modifier.weight(1f))
-                            MineDangerButton("Clear PIN", onClick = onClearPin, modifier = Modifier.weight(1f))
+                            MineSecondaryButton(s.lockNowAction, icon = Icons.Rounded.Lock, onClick = onLockNow, modifier = Modifier.weight(1f))
+                            MineDangerButton(s.clearPinAction, onClick = onClearPin, modifier = Modifier.weight(1f))
                         }
                     }
 
@@ -439,13 +439,13 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     MineTextField(serverUrl, { serverUrl = it }, s.serverUrlLabel, keyboardType = KeyboardType.Uri)
                     Spacer(Modifier.height(8.dp))
-                    MineSecondaryButton("Save server URL", onClick = { onUpdateServerUrl(serverUrl) }, modifier = Modifier.fillMaxWidth())
+                    MineSecondaryButton(s.saveServerUrlAction, onClick = { onUpdateServerUrl(serverUrl) }, modifier = Modifier.fillMaxWidth())
 
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                         MineTextField(fxText, { fxText = it }, s.fxRateLabel, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                         MinePrimaryButton(
-                            text = "Lock FX",
+                            text = s.lockFxAction,
                             enabled = (fxText.toDoubleOrNull() ?: 0.0) > 0,
                             onClick = { fxText.toDoubleOrNull()?.let(onUpdateFxRate) },
                         )
@@ -502,9 +502,9 @@ fun SettingsScreen(
             text = {
                 Text(
                     if (state.pendingSyncCount > 0) {
-                        "You have ${state.pendingSyncCount} offline record(s) queued locally. They will remain saved on this device until synced."
+                        "${state.pendingSyncCount} ${s.pendingSync}. ${s.signOutConfirmQuestion}"
                     } else {
-                        "Sign out of ${state.session?.fullName ?: "this operator session"} and return to the login screen?"
+                        s.signOutConfirmQuestion
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

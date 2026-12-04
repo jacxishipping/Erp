@@ -26,7 +26,7 @@
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,8,16">
                     <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentBrush}">
-                        <TextBlock Text="HS" Foreground="White" FontWeight="SemiBold" FontSize="12"
+                        <TextBlock Text="HS" Foreground="{DynamicResource AccentOnBrush}" FontWeight="SemiBold" FontSize="12"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
@@ -238,12 +238,12 @@
 
                         <Border Style="{StaticResource TerminalBoxStyle}">
                             <StackPanel>
-                                <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#CBD5E1">
-                                    <Run Text="[KANTA-GHR-01]" Foreground="#64748B" /><Run Text=" [ONLINE] " Foreground="#10B981" />
+                                <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}">
+                                    <Run Text="[KANTA-GHR-01]" Foreground="{DynamicResource TextMutedBrush}" /><Run Text=" [ONLINE] " Foreground="{DynamicResource SuccessBrush}" />
                                     <Run Text="{Binding Strings[DashboardKantaStatus]}" />
                                 </TextBlock>
-                                <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#CBD5E1" Margin="0,4,0,0">
-                                    <Run Text="[DPAPI-VAULT]" Foreground="#64748B" /><Run Text=" [SEALED] " Foreground="#6366F1" />
+                                <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0">
+                                    <Run Text="[DPAPI-VAULT]" Foreground="{DynamicResource TextMutedBrush}" /><Run Text=" [SEALED] " Foreground="{DynamicResource AccentBrush}" />
                                     <Run Text="{Binding Strings[DashboardOfflineStoreStatus]}" />
                                 </TextBlock>
                             </StackPanel>
@@ -525,8 +525,8 @@
                                 <!-- Live Cost-Plus Landed Breakdown -->
                                 <Border Style="{StaticResource TerminalBoxStyle}" Margin="0,0,0,12" Padding="11">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding SaleBreakdownSummary}" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding SaleProfitPreview}" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="#10B981" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding SaleBreakdownSummary}" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding SaleProfitPreview}" FontFamily="Cascadia Mono, Consolas" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -757,9 +757,9 @@
                             <Border Style="{StaticResource TerminalBoxStyle}" Padding="12,9" Margin="0,0,0,14">
                                 <StackPanel>
                                     <TextBlock Text="{Binding TrialBalanceCheckText}" Style="{StaticResource MonoTextStyle}"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#10B981" />
+                                               FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
                                     <TextBlock Text="{Binding BalanceSheetEquationText}" Style="{StaticResource MonoTextStyle}"
-                                               FontSize="11.5" Foreground="#CBD5E1" Margin="0,3,0,0" />
+                                               FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
                                 </StackPanel>
                             </Border>
 
@@ -1280,7 +1280,7 @@
                                     <Button Tag="&#xE9D9;" Content="Test RS-232 Scale" Command="{Binding TestKantaPortCommand}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Bottom" />
                                 </UniformGrid>
                                 <Border Style="{StaticResource TerminalBoxStyle}" Padding="10,8">
-                                    <TextBlock Text="{Binding KantaDiagnosticStatus}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="#10B981" />
+                                    <TextBlock Text="{Binding KantaDiagnosticStatus}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" />
                                 </Border>
                             </StackPanel>
                         </Border>
@@ -1326,7 +1326,7 @@
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Button Content="&#xE74D;" ToolTip="Delete Obligation" Style="{StaticResource IconButtonStyle}"
-                                                            Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" BorderBrush="#55EF4444"
+                                                            Background="{DynamicResource DangerBgBrush}" Foreground="{DynamicResource DangerBrush}" BorderBrush="{DynamicResource DangerBrush}"
                                                             Command="{Binding DataContext.RemoveGovObligationCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
@@ -1446,7 +1446,7 @@
                                            Style="{StaticResource SubtitleStyle}" Margin="0,4,0,0" />
                             </StackPanel>
                             <Border Style="{StaticResource TerminalBoxStyle}" Padding="10,6" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding LowStockAlertText}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="#F59E0B" />
+                                <TextBlock Text="{Binding LowStockAlertText}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="{DynamicResource WarningBrush}" />
                             </Border>
                         </Grid>
 
@@ -1519,7 +1519,7 @@
                                            Style="{StaticResource SubtitleStyle}" Margin="0,4,0,0" />
                             </StackPanel>
                             <Border Style="{StaticResource TerminalBoxStyle}" Padding="10,6" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding TotalExportTonnageText}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="#10B981" />
+                                <TextBlock Text="{Binding TotalExportTonnageText}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" />
                             </Border>
                         </Grid>
 
@@ -1914,7 +1914,7 @@
                             <Image Source="{Binding SelectedWaybillQrImage}" Width="148" Height="148" Stretch="Uniform" />
                         </Border>
                         <Border Style="{StaticResource TerminalBoxStyle}" Margin="0,0,0,12" Padding="10">
-                            <TextBlock Style="{StaticResource MonoTextStyle}" Foreground="#CBD5E1" FontSize="11" TextAlignment="Center">
+                            <TextBlock Style="{StaticResource MonoTextStyle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" TextAlignment="Center">
                                 <Run Text="SHA-256 SEAL: " /><Run Text="{Binding SelectedWaybill.QrPayloadHash}" />
                             </TextBlock>
                         </Border>
