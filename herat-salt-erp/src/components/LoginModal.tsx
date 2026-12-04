@@ -69,51 +69,62 @@ export function LoginModal({ onSuccess, onClose, canClose = true, text }: LoginM
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 sm:pt-20"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="login-dialog-title"
       onMouseDown={canClose ? onClose : undefined}
-      style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
+      style={{ background: "rgba(6, 5, 4, 0.68)", backdropFilter: "blur(5px)" }}
     >
-      <div className="surface modal-card w-full max-w-md p-5 space-y-4" onMouseDown={(event) => event.stopPropagation()}>
+      <div
+        className="surface modal-card w-full max-w-md p-6 space-y-5"
+        style={{ boxShadow: "var(--shadow-xl)", borderColor: "var(--border-hover)" }}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <div
-          className="flex items-center justify-between pb-3"
+          className="flex items-center justify-between pb-3.5"
           style={{ borderBottom: "1px solid var(--border-hair)" }}
         >
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
-            <span id="login-dialog-title" className="text-sm font-semibold">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{ background: "var(--accent-subtle)", color: "var(--accent)" }}
+            >
+              <ShieldCheck className="h-4 w-4" />
+            </span>
+            <span id="login-dialog-title" className="text-[15px] font-semibold tracking-tight">
               {text.title}
             </span>
           </div>
           {canClose ? (
-            <button type="button" onClick={onClose} className="chip" aria-label={text.closeDialog}>
+            <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label={text.closeDialog}>
               <X className="h-4 w-4" />
             </button>
-          ) : (
-            <span className="chip opacity-0" aria-hidden="true"><X className="h-4 w-4" /></span>
-          )}
+          ) : null}
         </div>
 
-        <form onSubmit={submitLogin} className="space-y-3">
+        <form onSubmit={submitLogin} className="space-y-4">
           <label className="block space-y-1">
             <span className="field-label">{text.operatorEmail}</span>
-            <input ref={emailRef} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field w-full mono" />
+            <input ref={emailRef} type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="field w-full mono" />
           </label>
           <label className="block space-y-1">
             <span className="field-label">{text.password}</span>
-            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="field w-full mono" />
+            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field w-full mono" />
           </label>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && (
+            <div className="alert-banner alert-banner-error text-xs" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
-            className="btn btn-primary w-full"
+            className="btn btn-primary w-full py-2.5"
           >
-            {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+            {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
             {loading ? text.authenticating : text.signInIssueJwt}
           </button>
         </form>

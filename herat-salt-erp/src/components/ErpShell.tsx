@@ -662,29 +662,32 @@ export function ErpShell() {
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{navigationAnnouncement}</div>
 
         {/* Connection status */}
-        <div className="mt-auto pt-3 space-y-3">
+        <div className="mt-auto pt-4 space-y-2.5">
           <button onClick={() => setShowLogin(true)} className="btn w-full justify-center text-xs">
-            <KeyRound className="h-3.5 w-3.5" />
-            {jwtToken ? formatTranslationTemplate(t.shell.jwtSessionLabel, { name: operatorLabel ?? "" }) : t.shell.operatorJwtSignIn}
+            <KeyRound className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            <span className="truncate">
+              {jwtToken ? formatTranslationTemplate(t.shell.jwtSessionLabel, { name: operatorLabel ?? "" }) : t.shell.operatorJwtSignIn}
+            </span>
           </button>
 
           <div className="surface p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{t.shell.siteSyncLink}</span>
-              {effectiveOnline ? <span className="pulse-dot" /> : <span className="w-2 h-2 rounded-full bg-amber-400" />}
-            </div>
-            <div className={`text-xs font-semibold ${effectiveOnline ? "text-emerald-400" : "text-amber-400"}`}>
-              {effectiveOnline ? t.topbar.online : t.topbar.offlineSite}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>{t.shell.siteSyncLink}</span>
+              <span className={effectiveOnline ? "status-dot green text-[11.5px]" : "status-dot amber text-[11.5px]"}>
+                {effectiveOnline ? t.topbar.online : t.topbar.offlineSite}
+              </span>
             </div>
             <div className="flex items-center justify-between pt-2 text-[11px]" style={{ borderTop: "1px solid var(--border-hair)" }}>
-              <span style={{ color: "var(--text-muted)" }}>{t.topbar.simulateOffline}</span>
+              <span style={{ color: "var(--text-secondary)" }}>{t.topbar.simulateOffline}</span>
               <button
+                type="button"
                 onClick={() => {
                   setIsOfflineSimulated((v) => !v);
                   showToast(!isOfflineSimulated ? t.shell.offlineModeEnabled : t.shell.reconnectedToCentralServer);
                 }}
                 className={`toggle ${isOfflineSimulated ? "on" : ""}`}
                 aria-label={t.shell.simulateOfflineLabel}
+                aria-pressed={isOfflineSimulated}
               />
             </div>
           </div>
@@ -698,16 +701,16 @@ export function ErpShell() {
       {/* Main Area */}
       <div className="flex flex-col min-w-0">
         <header
-          className="h-auto min-h-12 py-2.5 px-5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 no-print"
-          style={{ background: "var(--bg-main)", borderBottom: "1px solid var(--border-hair)" }}
+          className="h-auto min-h-14 py-2.5 px-5 lg:px-8 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 no-print"
+          style={{ background: "color-mix(in srgb, var(--bg-main) 92%, transparent)", backdropFilter: "blur(8px)", borderBottom: "1px solid var(--border-hair)" }}
         >
           <div className="flex items-center gap-2 text-xs min-w-0">
             <button type="button" className="btn btn-icon mobile-menu-button" aria-label={isNavOpen ? t.shell.closeNavigation : t.shell.openNavigation} onClick={() => setIsNavOpen((open) => !open)}>
               {isNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <span style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
-            <span style={{ color: "var(--text-muted)" }}>/</span>
-            <span className="font-medium">{activeLabel}</span>
+            <span className="truncate" style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
+            <span aria-hidden="true" style={{ color: "var(--text-muted)" }}>/</span>
+            <span className="font-semibold truncate">{activeLabel}</span>
             {pendingCount > 0 && (
               <button onClick={handleSyncQueue} disabled={!effectiveOnline || isSyncing} className="btn btn-primary py-1 px-2.5 text-xs ms-2">
                 <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
@@ -717,7 +720,7 @@ export function ErpShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="chip text-xs">{role ? t.roles[role] : t.shell.signedOut}</span>
+            <span className="role-tag">{role ? t.roles[role] : t.shell.signedOut}</span>
             {role ? (
               <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">{t.shell.signOut}</button>
             ) : (
@@ -726,47 +729,64 @@ export function ErpShell() {
               </button>
             )}
             <div className="inline-flex p-0.5 rounded-lg gap-0.5" style={{ background: "var(--bg-input)", border: "1px solid var(--border-hair)" }}>
-              <button onClick={() => setCurrency("AFN")} className={`chip py-1 px-2 ${currency === "AFN" ? "active" : ""}`}>AFN ؋</button>
-              <button onClick={() => setCurrency("USD")} className={`chip py-1 px-2 ${currency === "USD" ? "active" : ""}`}>USD $</button>
+              <button type="button" onClick={() => setCurrency("AFN")} className={`chip py-1 px-2 ${currency === "AFN" ? "active" : ""}`}>AFN ؋</button>
+              <button type="button" onClick={() => setCurrency("USD")} className={`chip py-1 px-2 ${currency === "USD" ? "active" : ""}`}>USD $</button>
             </div>
             <div className="inline-flex p-0.5 rounded-lg gap-0.5" style={{ background: "var(--bg-input)", border: "1px solid var(--border-hair)" }}>
-              <button onClick={() => setLang("en")} className={`chip py-1 px-2 ${lang === "en" ? "active" : ""}`}>EN</button>
-              <button onClick={() => setLang("fa")} className={`chip py-1 px-2 ${lang === "fa" ? "active" : ""}`}>دری</button>
-              <button onClick={() => setLang("ps")} className={`chip py-1 px-2 ${lang === "ps" ? "active" : ""}`}>پښتو</button>
+              <button type="button" onClick={() => setLang("en")} className={`chip py-1 px-2 ${lang === "en" ? "active" : ""}`}>EN</button>
+              <button type="button" onClick={() => setLang("fa")} className={`chip py-1 px-2 ${lang === "fa" ? "active" : ""}`}>دری</button>
+              <button type="button" onClick={() => setLang("ps")} className={`chip py-1 px-2 ${lang === "ps" ? "active" : ""}`}>پښتو</button>
             </div>
-            <button onClick={() => { const next = theme === "dark" ? "light" : "dark"; setTheme(next); showToast(formatTranslationTemplate(t.shell.switchedTheme, { theme: next === "dark" ? t.shell.darkTheme : t.shell.lightTheme })); }} className="btn btn-icon" title={t.shell.toggleTheme}>
+            <button
+              type="button"
+              onClick={() => {
+                const next = theme === "dark" ? "light" : "dark";
+                setTheme(next);
+                showToast(formatTranslationTemplate(t.shell.switchedTheme, { theme: next === "dark" ? t.shell.darkTheme : t.shell.lightTheme }));
+              }}
+              className="btn btn-icon"
+              title={t.shell.toggleTheme}
+              aria-label={t.shell.toggleTheme}
+            >
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
           </div>
         </header>
 
-        <main className="p-5 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto flex-1">
+        <main className="p-5 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto flex-1">
           {role && isLoadingState && (
-            <div className="surface px-4 py-3 mb-4 flex items-center gap-2 text-xs" role="status">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              <span>{t.shell.refreshingMineData}</span>
+            <div className="alert-banner mb-5" role="status">
+              <span className="flex items-center gap-2 text-xs" style={{ color: "var(--text-secondary)" }}>
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" style={{ color: "var(--accent)" }} />
+                <span>{t.shell.refreshingMineData}</span>
+              </span>
             </div>
           )}
           {role && loadError && (
-            <div className="surface px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3 text-xs border-rose-400/30" role="alert">
-              <span className="text-rose-300">{loadError}</span>
-              <button type="button" className="btn btn-danger py-1 px-2.5" onClick={() => void loadErpState()}>{t.shell.tryAgain}</button>
+            <div className="alert-banner alert-banner-error mb-5" role="alert">
+              <span className="text-xs font-medium">{loadError}</span>
+              <button type="button" className="btn btn-danger py-1 px-2.5 text-xs shrink-0" onClick={() => void loadErpState()}>{t.shell.tryAgain}</button>
             </div>
           )}
           {!role ? (
-            <div className="surface p-8 text-sm">
+            <div className="surface p-8 sm:p-10 max-w-xl mx-auto my-8 anim-enter">
               <div className="flex items-start gap-4">
-                <ShieldCheck className="h-6 w-6 mt-0.5 shrink-0" />
-                <div>
-                  <h1 className="font-semibold text-base">{t.shell.signInToContinue}</h1>
-                  <p className="mt-1" style={{ color: "var(--text-secondary)" }}>{t.shell.approvedOperatorAccount}</p>
-                  <button type="button" className="btn btn-primary mt-4" onClick={() => setShowLogin(true)}><KeyRound className="h-3.5 w-3.5" />{t.shell.openSecureSignIn}</button>
+                <div className="brand-mark mt-0.5">HS</div>
+                <div className="space-y-1.5">
+                  <h1 className="font-semibold text-base tracking-tight">{t.shell.signInToContinue}</h1>
+                  <p className="text-[13px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>{t.shell.approvedOperatorAccount}</p>
+                  <div className="pt-3">
+                    <button type="button" className="btn btn-primary" onClick={() => setShowLogin(true)}>
+                      <KeyRound className="h-3.5 w-3.5" />
+                      {t.shell.openSecureSignIn}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           ) : null}
           {role && activeTab === "dashboard" && (
-            <ExecutiveDashboard t={t} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} extractionLogs={extractionLogs} tickets={tickets} weeklySeries={weeklySeries} royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt} />
+            <ExecutiveDashboard t={t} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} extractionLogs={extractionLogs} processingBatches={processingBatches} tickets={tickets} weeklySeries={weeklySeries} royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt} />
           )}
           {role && activeTab === "weighbridge" && (
             <WeighbridgeModule t={t} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} tickets={tickets} customers={customers} zones={zones} scaleDeviceId={appSettings.scaleDeviceId} onCreateTicket={handleCreateTicket} onVoidAction={handleVoidAction} />
@@ -790,7 +810,7 @@ export function ErpShell() {
             <FinanceSalesModule t={t} t2={t2} currency={currency} usdToAfn={usdToAfn} role={role} customers={customers} contracts={contracts} invoices={invoices} financialLedger={financialLedger} mompRoyalties={mompRoyalties} onCreateEntry={handleCreateFinancialEntry} onUpdateRoyaltyStatus={handleUpdateRoyaltyStatus} onRecordInvoicePayment={handleRecordInvoicePayment} onExportCsv={handleExportWorkbook} />
           )}
           {role && perms && activeTab === "hr_hse" && (
-            <div className="space-y-5">
+            <div className="space-y-6">
               <LaborDesk t2={t2} records={payrollRecords} zones={zones} canPayroll={perms.canManagePayroll} canFinance={perms.canManageFinance} onRun={runOperation} />
               <HrHseModule t={t} t2={t2} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} payrollRecords={payrollRecords} attendanceRecords={attendanceRecords} ppeIssuances={ppeIssuances} hseIncidents={hseIncidents} onCreateIncident={handleCreateHseIncident} onCheckInAttendance={handleCheckInAttendance} onIssuePpe={handleIssuePpe} />
             </div>
@@ -806,7 +826,12 @@ export function ErpShell() {
       )}
 
       {toastMsg && (
-        <div className="fixed bottom-5 end-5 z-50 surface px-3.5 py-2 text-xs font-medium shadow-xl modal-card">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 end-5 z-50 surface px-4 py-2.5 text-xs font-medium modal-card flex items-center gap-2.5"
+          style={{ borderInlineStart: "3px solid var(--accent)", boxShadow: "var(--shadow-xl)" }}
+        >
           {toastMsg}
         </div>
       )}

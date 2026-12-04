@@ -87,14 +87,26 @@ export function LaborDesk({
   const [busy, setBusy] = useState(false);
   const unpaid = records.filter((row) => row.salaryStatus !== "PAID");
   return (
-    <section className="surface p-5 space-y-4">
-      <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.laborTitle}</h3>
+    <section className="surface p-5 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="section-heading">{t2.hrHse.laborTitle}</h3>
+        {canFinance && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || unpaid.length === 0}
+            onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}
+          >
+            {formatTranslationTemplate(t2.hrHse.payAllUnpaid, { count: unpaid.length })}
+          </button>
+        )}
+      </div>
       {canPayroll ? (
         <form onSubmit={async (event) => {
           event.preventDefault(); setBusy(true);
           try { await onRun("labor", { fullName, roleTitle, siteZone, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tonBonusAfn: Number(tonBonusAfn), tazkiraNo }); setFullName(""); setTazkiraNo(""); } catch { /* shown by the shell */ } finally { setBusy(false); }
         }}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <Field label={t2.hrHse.laborName} value={fullName} onChange={setFullName} />
             <Field label={t2.hrHse.laborRole} value={roleTitle} onChange={setRoleTitle} list="labor-roles" />
             <datalist id="labor-roles">{Object.entries(t2.hrHse.laborRoleSuggestions).map(([value, label]) => <option key={value} value={value} label={label} />)}</datalist>
@@ -103,25 +115,50 @@ export function LaborDesk({
             <Field label={t2.hrHse.laborDays} value={daysWorked} onChange={setDaysWorked} type="number" />
             <Field label={t2.hrHse.laborTonBonus} value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
             <Field label={t2.hrHse.laborTazkira} value={tazkiraNo} onChange={setTazkiraNo} />
-            <button className="btn btn-primary self-end" disabled={busy}>{t2.hrHse.addLaborer}</button>
+            <button type="submit" className="btn btn-primary self-end" disabled={busy}>{t2.hrHse.addLaborer}</button>
           </div>
         </form>
-      ) : <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{t2.hrHse.payrollAccessRequired}</p>}
-      {canFinance && <button className="btn" disabled={busy || unpaid.length === 0} onClick={async () => { setBusy(true); try { await onRun("pay-all", {}); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{formatTranslationTemplate(t2.hrHse.payAllUnpaid, { count: unpaid.length })}</button>}
-      <div className="table-wrap">
-        <DataTable tableId="labor-payments" name={t2.hrHse.laborPayments} numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
-          <thead><tr><th>{t2.hrHse.worker}</th><th>{t2.hrHse.laborDays}</th><th>{t2.hrHse.netAfn}</th><th>{t2.hrHse.status}</th><th></th></tr></thead>
-          <tbody>{records.slice(0, 40).map((row) => (
-            <tr key={row.employeeCode}>
-              <td className="px-4 py-3"><span className="font-medium">{row.fullName}</span><div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{row.employeeCode}</div></td>
-              <td className="px-4 py-3 mono">{row.daysWorked}</td>
-              <td className="px-4 py-3 mono">{money(row.netPayableAfn)}</td>
-              <td className="px-4 py-3">{t2.hrHse.salaryStatuses[row.salaryStatus || "UNPAID"]}</td>
-              <td className="px-4 py-3 text-end">{canFinance && row.salaryStatus !== "PAID" ? <span className="inline-flex gap-1.5"><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.advanceAmount}</button><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.pay}</button></span> : null}</td>
-            </tr>
-          ))}</tbody>
-        </DataTable>
-        {records.length === 0 ? <Empty message={t2.hrHse.emptyLaborRecords} /> : null}
+      ) : <Locked message={t2.hrHse.payrollAccessRequired} />}
+      <div className="surface overflow-hidden">
+        <div className="table-wrap">
+          <DataTable tableId="labor-payments" name={t2.hrHse.laborPayments} numericColumns={[1, 2]} actionColumns={[4]} className="w-full text-xs">
+            <thead>
+              <tr>
+                <th>{t2.hrHse.worker}</th>
+                <th className="text-end">{t2.hrHse.laborDays}</th>
+                <th className="text-end">{t2.hrHse.netAfn}</th>
+                <th>{t2.hrHse.status}</th>
+                <th className="text-end"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.slice(0, 40).map((row) => (
+                <tr key={row.employeeCode}>
+                  <td>
+                    <span className="font-medium">{row.fullName}</span>
+                    <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{row.employeeCode}</div>
+                  </td>
+                  <td className="text-end mono">{row.daysWorked}</td>
+                  <td className="text-end mono font-semibold">{money(row.netPayableAfn)}</td>
+                  <td>
+                    <span className={row.salaryStatus === "PAID" ? "status-dot green" : "status-dot amber"}>
+                      {t2.hrHse.salaryStatuses[row.salaryStatus || "UNPAID"]}
+                    </span>
+                  </td>
+                  <td className="text-end">
+                    {canFinance && row.salaryStatus !== "PAID" ? (
+                      <span className="inline-flex gap-1.5">
+                        <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("advance", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.advanceAmount}</button>
+                        <button type="button" className="btn btn-success py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("pay-salary", { employeeCode: row.employeeCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.hrHse.pay}</button>
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+          {records.length === 0 ? <Empty message={t2.hrHse.emptyLaborRecords} /> : null}
+        </div>
       </div>
     </section>
   );
@@ -167,10 +204,24 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
           { value: "HAWALA", label: t.common.hawala },
         ]} onChange={setPayment} />
         {payment === "HAWALA" ? <Field label={t2.parity.sales.hawalaReference} value={hawalaRef} onChange={setHawalaRef} /> : null}
-        <div className="text-xs self-end space-y-1"><div>{t2.parity.sales.lineTotal} {money(total)}</div>{buyer ? <div style={{ color: "var(--text-secondary)" }}>{t2.parity.sales.balanceDue} {money(buyer.outstandingAfn)}</div> : null}</div>
-        <button className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
+        <div className="field flex flex-col justify-center self-end text-xs">
+          <div className="mono font-semibold" style={{ color: "var(--accent)" }}>{t2.parity.sales.lineTotal} {money(total)}</div>
+          {buyer ? <div className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>{t2.parity.sales.balanceDue} {money(buyer.outstandingAfn)}</div> : null}
+        </div>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]} rows={invoices.slice(0, 40).map((row) => [row.invoiceNumber, row.customerName, String(row.quantityMt), money(row.totalAfn), <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.parity.statuses[row.status] || row.status}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[2, 3]}
+        headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]}
+        rows={invoices.slice(0, 40).map((row) => [
+          <span key="inv" className="mono font-medium">{row.invoiceNumber}</span>,
+          row.customerName,
+          String(row.quantityMt),
+          money(row.totalAfn),
+          <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.parity.statuses[row.status] || row.status}</span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -195,7 +246,7 @@ function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: Parit
           <Field label={t2.parity.customers.phone} value={phone} onChange={setPhone} type="tel" />
           <Field label={t2.parity.customers.heratAddress} value={address} onChange={setAddress} />
           <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.customers.type} value={customerType} options={Object.entries(t2.finance.customerTypes).map(([value, label]) => ({ value, label }))} onChange={setCustomerType} />
-          <button className="btn btn-primary self-end">{t2.parity.customers.addBuyer}</button>
+          <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.addBuyer}</button>
         </Form>
         <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil })}>
           <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.buyer} value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
@@ -203,10 +254,22 @@ function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: Parit
           <Field label={`${t2.parity.customers.contracted} ${t.common.mt}`} value={contractedMt} onChange={setContractedMt} type="number" />
           <Field label={t2.parity.sales.priceAfnPerMt} value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" />
           <Field label={t2.parity.customers.validUntil} value={validUntil} onChange={setValidUntil} type="date" />
-          <button className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
+          <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
         </Form>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]} rows={contracts.map((row) => [row.contractCode, row.customerName, gradeLabel(row.saltGrade, t), String(row.contractedMt), String(row.deliveredMt), money(row.tierPriceAfnPerMt)])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[3, 4, 5]}
+        headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]}
+        rows={contracts.map((row) => [
+          <span key="c" className="mono font-medium">{row.contractCode}</span>,
+          row.customerName,
+          gradeLabel(row.saltGrade, t),
+          String(row.contractedMt),
+          String(row.deliveredMt),
+          money(row.tierPriceAfnPerMt),
+        ])}
+      />
     </Page>
   );
 }
@@ -232,9 +295,22 @@ function QcPage({ t, t2, canProcess, qcLabTests, onRun }: ParityProps) {
         <Field label={t2.parity.qc.moisture} value={moisturePct} onChange={setMoisture} type="number" />
         <Field label={t2.parity.qc.iodine} value={iodinePpm} onChange={setIodine} type="number" />
         <Field label={t2.parity.qc.insoluble} value={insolublePct} onChange={setInsoluble} type="number" />
-        <button className="btn btn-primary self-end">{t2.parity.qc.logTest}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.qc.logTest}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.qc.test, t2.parity.qc.batch, t2.parity.qc.grade, t2.parity.qc.nacl, t2.parity.qc.moisture, t2.parity.qc.iodine, t2.parity.qc.result]} rows={pass.map((row) => [row.testCode, row.batchCode, gradeLabel(row.saltGrade, t), String(row.naClPurityPct), String(row.moisturePct), String(row.iodinePpm), <span key="r" className={`status-dot ${row.result === "PASS" ? "green" : "rose"}`}>{t2.parity.statuses[row.result]}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[3, 4, 5]}
+        headers={[t2.parity.qc.test, t2.parity.qc.batch, t2.parity.qc.grade, t2.parity.qc.nacl, t2.parity.qc.moisture, t2.parity.qc.iodine, t2.parity.qc.result]}
+        rows={pass.map((row) => [
+          <span key="t" className="mono font-medium">{row.testCode}</span>,
+          <span key="b" className="mono">{row.batchCode}</span>,
+          gradeLabel(row.saltGrade, t),
+          String(row.naClPurityPct),
+          String(row.moisturePct),
+          String(row.iodinePpm),
+          <span key="r" className={`status-dot ${row.result === "PASS" ? "green" : "rose"}`}>{t2.parity.statuses[row.result]}</span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -256,9 +332,24 @@ function StoresPage({ t2, canInventory, consumables, onRun }: ParityProps) {
         <Field label={t2.parity.stores.onHand} value={stockQty} onChange={setStockQty} type="number" />
         <Field label={t2.parity.stores.reorderAt} value={reorderLevel} onChange={setReorderLevel} type="number" />
         <Field label={t2.parity.stores.unitCostAfn} value={unitCostAfn} onChange={setUnitCostAfn} type="number" />
-        <button className="btn btn-primary self-end">{t2.parity.stores.addItem}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.stores.addItem}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.stores.sku, t2.parity.stores.item, t2.parity.stores.onHand, t2.parity.stores.reorder, ""]} rows={consumables.map((row) => [row.skuCode, row.itemName, <span key="q" className="mono font-semibold" style={{ color: row.stockQty <= row.reorderLevel ? "var(--rose)" : undefined }}>{row.stockQty} {row.unit}</span>, String(row.reorderLevel), <span key="a" className="inline-flex gap-1.5">{canInventory ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.restock}</button> : null}{canInventory ? <button className="btn btn-danger" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.issue}</button> : null}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[2, 3]}
+        actionColumns={[4]}
+        headers={[t2.parity.stores.sku, t2.parity.stores.item, t2.parity.stores.onHand, t2.parity.stores.reorder, ""]}
+        rows={consumables.map((row) => [
+          <span key="sku" className="mono font-medium">{row.skuCode}</span>,
+          row.itemName,
+          <span key="q" className="mono font-semibold" style={{ color: row.stockQty <= row.reorderLevel ? "var(--rose)" : undefined }}>{row.stockQty} {row.unit}</span>,
+          String(row.reorderLevel),
+          <span key="a" className="inline-flex gap-1.5">
+            {canInventory ? <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "restock" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.restock}</button> : null}
+            {canInventory ? <button type="button" className="btn btn-danger py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("consumable-adjust", { skuCode: row.skuCode, direction: "issue" }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.stores.issue}</button> : null}
+          </span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -282,9 +373,23 @@ function ExportsPage({ t2, canExport, customers, tickets = [], exportShipments, 
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.exports.border} value={borderPost} options={Object.entries(t2.parity.borderPosts).map(([value, label]) => ({ value, label }))} onChange={setBorder} />
         <Field label={t2.parity.exports.tons} value={tonnageMt} onChange={setTons} type="number" />
         <Field label={t2.parity.exports.freightAfn} value={freightAfn} onChange={setFreight} type="number" />
-        <button className="btn btn-primary self-end">{t2.parity.exports.createShipment}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.exports.createShipment}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.exports.shipment, t2.parity.exports.border, t2.parity.exports.tons, t2.parity.sales.status, ""]} rows={exportShipments.map((row) => [row.shipmentCode, t2.parity.borderPosts[row.borderPost] || row.borderPost, String(row.tonnageMt), <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{t2.parity.statuses[row.status] || row.status}</span>, <span key="a" className="inline-flex gap-1.5">{canExport && row.status !== "DELIVERED" ? <button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.exports.advance}</button> : null}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[2]}
+        actionColumns={[4]}
+        headers={[t2.parity.exports.shipment, t2.parity.exports.border, t2.parity.exports.tons, t2.parity.sales.status, ""]}
+        rows={exportShipments.map((row) => [
+          <span key="sh" className="mono font-medium">{row.shipmentCode}</span>,
+          t2.parity.borderPosts[row.borderPost] || row.borderPost,
+          String(row.tonnageMt),
+          <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{t2.parity.statuses[row.status] || row.status}</span>,
+          <span key="a" className="inline-flex gap-1.5">
+            {canExport && row.status !== "DELIVERED" ? <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("export-advance", { shipmentCode: row.shipmentCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.exports.advance}</button> : null}
+          </span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -302,22 +407,44 @@ function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityP
   const expense = glAccounts.filter((r) => r.accountType === "EXPENSE").reduce((s, r) => s + r.debitAfn - r.creditAfn, 0);
   return (
     <Page title={t2.parity.accounting.title} subtitle={t2.parity.accounting.subtitle}>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+        <Stat label={t2.parity.accounting.assets} value={money(assets)} accent />
+        <Stat label={t2.parity.accounting.liabilities} value={money(liabilities)} />
+        <Stat label={t2.parity.accounting.equity} value={money(equity)} />
+        <Stat label={t2.parity.accounting.revenue} value={money(revenue)} accent />
+        <Stat label={t2.parity.accounting.expenses} value={money(expense)} />
+      </div>
       {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("journal", { debitAccountCode, creditAccountCode, amountAfn: Number(amountAfn), memo })}>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.accounting.debit} value={debitAccountCode} options={accountOptions(glAccounts)} onChange={setDebit} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.accounting.credit} value={creditAccountCode} options={accountOptions(glAccounts)} onChange={setCredit} />
         <Field label={t2.parity.accounting.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
         <Field label={t2.parity.accounting.memo} value={memo} onChange={setMemo} />
-        <button className="btn btn-primary self-end">{t2.parity.accounting.postJournal}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.accounting.postJournal}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Stat label={t2.parity.accounting.assets} value={money(assets)} />
-        <Stat label={t2.parity.accounting.liabilities} value={money(liabilities)} />
-        <Stat label={t2.parity.accounting.equity} value={money(equity)} />
-        <Stat label={t2.parity.accounting.revenue} value={money(revenue)} />
-        <Stat label={t2.parity.accounting.expenses} value={money(expense)} />
-      </div>
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.accounting.account, t2.parity.accounting.name, t2.parity.accounting.type, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn]} rows={glAccounts.map((row) => [row.code, row.name, t2.parity.accountTypes[row.accountType] || row.accountType, money(row.debitAfn), money(row.creditAfn)])} />
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]} rows={journals.slice(0, 40).map((row) => [row.entryNumber, row.debitAccountCode, row.creditAccountCode, money(row.amountAfn), row.memo])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[3, 4]}
+        headers={[t2.parity.accounting.account, t2.parity.accounting.name, t2.parity.accounting.type, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn]}
+        rows={glAccounts.map((row) => [
+          <span key="acc" className="mono font-medium">{row.code}</span>,
+          row.name,
+          t2.parity.accountTypes[row.accountType] || row.accountType,
+          money(row.debitAfn),
+          money(row.creditAfn),
+        ])}
+      />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[3]}
+        headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]}
+        rows={journals.slice(0, 40).map((row) => [
+          <span key="j" className="mono font-medium">{row.entryNumber}</span>,
+          <span key="d" className="mono">{row.debitAccountCode}</span>,
+          <span key="c" className="mono">{row.creditAccountCode}</span>,
+          money(row.amountAfn),
+          row.memo,
+        ])}
+      />
     </Page>
   );
 }
@@ -341,9 +468,20 @@ function ExpensesPage({ t2, canFinance, glAccounts, mineExpenses, onRun }: Parit
         <Field label={t2.parity.expenses.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.expenses.paidFrom} value={paymentAccountCode} options={payAccounts.length ? payAccounts : ["1000", "1010", "1020"]} onChange={setAccount} />
         <Field label={t2.parity.expenses.receipt} value={receiptRef} onChange={setReceipt} />
-        <button className="btn btn-primary self-end">{t2.parity.expenses.recordExpense}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.expenses.recordExpense}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.expenses.code, t2.parity.expenses.category, t2.parity.expenses.payee, t2.parity.expenses.amount, t2.parity.expenses.account]} rows={mineExpenses.slice(0, 40).map((row) => [row.expenseCode, t2.reports.expenseCategories[row.category] || row.category, row.payee, money(row.amountAfn), row.paymentAccountCode])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[3]}
+        headers={[t2.parity.expenses.code, t2.parity.expenses.category, t2.parity.expenses.payee, t2.parity.expenses.amount, t2.parity.expenses.account]}
+        rows={mineExpenses.slice(0, 40).map((row) => [
+          <span key="e" className="mono font-medium">{row.expenseCode}</span>,
+          t2.reports.expenseCategories[row.category] || row.category,
+          row.payee,
+          money(row.amountAfn),
+          <span key="a" className="mono">{row.paymentAccountCode}</span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -363,15 +501,25 @@ function SuppliersPage({ t2, canFinance, supplierBills, onRun }: ParityProps) {
           <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.category} value={category} options={Object.entries(t2.parity.consumableCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
           <Field label={t2.parity.suppliers.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
           <Field label={t2.parity.suppliers.dueDate} value={dueDate} onChange={setDue} type="date" />
-          <button className="btn btn-primary self-end">{t2.parity.suppliers.addBill}</button>
+          <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.addBill}</button>
         </Form>
         <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("pay-bill", { billNumber, paymentRef })}>
           <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.unpaidBill} value={billNumber} options={supplierBills.filter((r) => r.status === "UNPAID").map((r) => r.billNumber)} onChange={setBill} />
           <Field label={t2.parity.suppliers.hawalaReference} value={paymentRef} onChange={setRef} />
-          <button className="btn btn-primary self-end">{t2.parity.suppliers.payByHawala}</button>
+          <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.payByHawala}</button>
         </Form>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.suppliers.bill, t2.parity.suppliers.supplier, t2.parity.suppliers.amount, t2.parity.suppliers.status]} rows={supplierBills.map((row) => [row.billNumber, row.supplierName, money(row.amountAfn), <span key="s" className={`status-dot ${row.status === "PAID" ? "green" : "amber"}`}>{t2.parity.statuses[row.status]}{row.paymentRef ? ` · ${row.paymentRef}` : ""}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[2]}
+        headers={[t2.parity.suppliers.bill, t2.parity.suppliers.supplier, t2.parity.suppliers.amount, t2.parity.suppliers.status]}
+        rows={supplierBills.map((row) => [
+          <span key="b" className="mono font-medium">{row.billNumber}</span>,
+          row.supplierName,
+          money(row.amountAfn),
+          <span key="s" className={`status-dot ${row.status === "PAID" ? "green" : "amber"}`}>{t2.parity.statuses[row.status]}{row.paymentRef ? ` · ${row.paymentRef}` : ""}</span>,
+        ])}
+      />
     </Page>
   );
 }
@@ -397,23 +545,52 @@ function ObligationsPage({ t2, canFinance, glAccounts, governmentObligations, on
         <Field label={t2.parity.obligations.ministry} value={ministryOrAgency} onChange={setMinistry} />
         <Field label={t2.parity.obligations.budgetAfn} value={budgetOrDueAfn} onChange={setBudget} type="number" />
         <Field label={t2.parity.obligations.dueDate} value={dueDate} onChange={setDue} type="date" />
-        <button className="btn btn-primary self-end">{t2.parity.obligations.addObligation}</button>
+        <button type="submit" className="btn btn-primary self-end">{t2.parity.obligations.addObligation}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows emptyText={t2.parity.common.noRecordsYet} headers={[t2.parity.obligations.code, t2.parity.obligations.titleField, t2.parity.obligations.budget, t2.parity.obligations.spent, t2.parity.suppliers.status, ""]} rows={governmentObligations.map((row) => [row.obligationCode, row.title, money(row.budgetOrDueAfn), money(row.paidOrSpentAfn), <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{t2.parity.statuses[row.status]}</span>, <span key="a" className="inline-flex gap-1.5">{canFinance && row.status !== "COMPLETED" ? <span className="inline-flex gap-1 items-center"><input className="field text-xs w-24" value={amountAfn} placeholder={t2.parity.obligations.amountPlaceholder} onChange={(event) => setAmount(event.target.value)} /><select className="field text-xs" value={paymentAccountCode} onChange={(event) => setAccount(event.target.value)}>{(payAccounts.length ? payAccounts : ["1000"]).map((code) => <option key={code}>{code}</option>)}</select><button className="btn" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.obligations.recordSpend}</button></span> : null}</span>])} />
+      <Rows
+        emptyText={t2.parity.common.noRecordsYet}
+        numericColumns={[2, 3]}
+        actionColumns={[5]}
+        headers={[t2.parity.obligations.code, t2.parity.obligations.titleField, t2.parity.obligations.budget, t2.parity.obligations.spent, t2.parity.suppliers.status, ""]}
+        rows={governmentObligations.map((row) => [
+          <span key="o" className="mono font-medium">{row.obligationCode}</span>,
+          row.title,
+          money(row.budgetOrDueAfn),
+          money(row.paidOrSpentAfn),
+          <span key="s" className={`status-dot ${statusColors[row.status] || "amber"}`}>{t2.parity.statuses[row.status]}</span>,
+          <span key="a" className="inline-flex gap-1.5">
+            {canFinance && row.status !== "COMPLETED" ? (
+              <span className="inline-flex gap-1.5 items-center">
+                <input className="field text-xs w-24 mono py-1" value={amountAfn} placeholder={t2.parity.obligations.amountPlaceholder} onChange={(event) => setAmount(event.target.value)} />
+                <select className="field text-xs py-1" value={paymentAccountCode} onChange={(event) => setAccount(event.target.value)}>{(payAccounts.length ? payAccounts : ["1000"]).map((code) => <option key={code}>{code}</option>)}</select>
+                <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.obligations.recordSpend}</button>
+              </span>
+            ) : null}
+          </span>,
+        ])}
+      />
     </Page>
   );
 }
 
 function Page({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (<div className="space-y-5 anim-enter">
-    <div><h2 className="text-xl font-semibold tracking-tight">{title}</h2><p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>{subtitle}</p></div>{children}</div>
+  return (
+    <div className="space-y-6 anim-enter">
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">{title}</h2>
+          <p className="page-subtitle">{subtitle}</p>
+        </div>
+      </div>
+      {children}
+    </div>
   );
 }
 
 function Form({ children, onSubmit, savingText }: { children: React.ReactNode; onSubmit: () => Promise<void>; savingText: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <form className="surface p-5 grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3" aria-busy={busy} onSubmit={async (event) => { event.preventDefault(); setBusy(true); try { await onSubmit(); } catch { /* shown by shell */ } finally { setBusy(false); } }}>
+    <form className="surface p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" aria-busy={busy} onSubmit={async (event) => { event.preventDefault(); setBusy(true); try { await onSubmit(); } catch { /* shown by shell */ } finally { setBusy(false); } }}>
       <fieldset disabled={busy} className="contents">{children}</fieldset>
       {busy ? <span className="text-[11px] self-end" style={{ color: "var(--text-muted)" }}>{savingText}</span> : null}
     </form>
@@ -421,41 +598,104 @@ function Form({ children, onSubmit, savingText }: { children: React.ReactNode; o
 }
 
 function Field({ label, value, onChange, type = "text", list }: { label: string; value: string; onChange: (value: string) => void; type?: string; list?: string }) {
-  return (<label className="block space-y-1"><span className="field-label">{label}</span><input className="field w-full text-xs" type={type} value={value} list={list} step={type === "number" ? "any" : undefined} onChange={(event) => onChange(event.target.value)} /></label>);
+  return (
+    <label className="block space-y-1">
+      <span className="field-label">{label}</span>
+      <input className={`field w-full text-xs ${type === "number" ? "mono" : ""}`} type={type} value={value} list={list} step={type === "number" ? "any" : undefined} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
 }
 
 type SelectOption<Value extends string> = Value | { value: Value; label: string };
 
 function Select<Value extends string>({ label, value, options, onChange, emptyLabel = "None yet" }: { label: string; value: Value; options: readonly SelectOption<Value>[]; onChange: (value: Value) => void; emptyLabel?: string }) {
-  return (<label className="block space-y-1"><span className="field-label">{label}</span><select className="field w-full text-xs" value={value} onChange={(event) => {
-    const selected = options.find((option) => (typeof option === "string" ? option : option.value) === event.target.value);
-    if (selected !== undefined) onChange(typeof selected === "string" ? selected : selected.value);
-  }}>{options.length === 0 ? <option value="">{emptyLabel}</option> : null}{options.map((option) => {
-    const item = typeof option === "string" ? { value: option, label: option } : option;
-    return <option key={item.value} value={item.value}>{item.label}</option>;
-  })}</select></label>);
+  return (
+    <label className="block space-y-1">
+      <span className="field-label">{label}</span>
+      <select className="field w-full text-xs" value={value} onChange={(event) => {
+        const selected = options.find((option) => (typeof option === "string" ? option : option.value) === event.target.value);
+        if (selected !== undefined) onChange(typeof selected === "string" ? selected : selected.value);
+      }}>
+        {options.length === 0 ? <option value="">{emptyLabel}</option> : null}
+        {options.map((option) => {
+          const item = typeof option === "string" ? { value: option, label: option } : option;
+          return <option key={item.value} value={item.value}>{item.label}</option>;
+        })}
+      </select>
+    </label>
+  );
 }
 
-function Rows({ headers, rows, emptyText }: { headers: string[]; rows: (string | React.ReactNode)[][]; emptyText: string }) {
+function Rows({
+  headers,
+  rows,
+  emptyText,
+  numericColumns = [],
+  actionColumns = [],
+}: {
+  headers: string[];
+  rows: (string | React.ReactNode)[][];
+  emptyText: string;
+  numericColumns?: readonly number[];
+  actionColumns?: readonly number[];
+}) {
   return (
     <div className="surface overflow-hidden">
       <div className="table-wrap">
-        <DataTable tableId={headers.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-")} name={headers.join(", ")} className="w-full text-xs">
-          <thead><tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((row, i) => <tr key={`r-${i}`}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+        <DataTable
+          tableId={headers.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-")}
+          name={headers.join(", ")}
+          numericColumns={numericColumns}
+          actionColumns={actionColumns}
+          className="w-full text-xs"
+        >
+          <thead>
+            <tr>
+              {headers.map((h, index) => (
+                <th key={`${h}-${index}`} className={numericColumns.includes(index) || actionColumns.includes(index) ? "text-end" : undefined}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={`r-${i}`}>
+                {row.map((cell, j) => (
+                  <td
+                    key={j}
+                    className={
+                      numericColumns.includes(j)
+                        ? "text-end mono font-medium"
+                        : actionColumns.includes(j)
+                        ? "text-end"
+                        : undefined
+                    }
+                  >
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
         </DataTable>
-        {rows.length === 0 ? <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{emptyText}</p> : null}
+        {rows.length === 0 ? <Empty message={emptyText} /> : null}
       </div>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (<div className="surface p-3"><div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{label}</div><div className="mt-1 font-medium">{value}</div></div>);
+function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="surface surface-lift p-4 space-y-1.5">
+      <div className="text-[11.5px] font-medium" style={{ color: "var(--text-secondary)" }}>{label}</div>
+      <div className="mono text-base font-semibold tnum" style={{ color: accent ? "var(--accent)" : "var(--text-primary)" }}>{value}</div>
+    </div>
+  );
 }
 
-function Empty({ message }: { message: string }) { return <p className="px-4 py-4 text-xs" style={{ color: "var(--text-secondary)" }}>{message}</p>; }
-function Locked({ message }: { message: string }) { return <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{message}</p>; }
+function Empty({ message }: { message: string }) { return <p className="empty-state">{message}</p>; }
+function Locked({ message }: { message: string }) { return <div className="alert-banner text-xs" style={{ color: "var(--text-secondary)" }}>{message}</div>; }
 function accountOptions(accounts: GlAccount[]) { return accounts.map((row) => row.code); }
 function gradeLabel(grade: string, t: TranslationDict) {
   return Object.entries(t.grades).find(([value]) => value === grade)?.[1] || grade;

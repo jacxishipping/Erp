@@ -45,13 +45,15 @@ export function ProcessingInventoryModule({
 
   return (
     <div className="space-y-6 anim-enter">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="page-header">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">{t2.processing.title}</h2>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>{t2.processing.subtitle}</p>
+          <h2 className="page-title">{t2.processing.title}</h2>
+          <p className="page-subtitle">{t2.processing.subtitle}</p>
         </div>
         {perms.canManageProcessing && (
-          <button onClick={() => setShowForm((v) => !v)} className="btn btn-primary shrink-0"><Plus className="h-3.5 w-3.5" /> {t2.processing.newBatchBtn}</button>
+          <button type="button" onClick={() => setShowForm((v) => !v)} className="btn btn-primary shrink-0">
+            <Plus className="h-3.5 w-3.5" /> {t2.processing.newBatchBtn}
+          </button>
         )}
       </div>
 
@@ -77,30 +79,35 @@ export function ProcessingInventoryModule({
 
       {/* Warehouse Stockpile Cards */}
       <div className="space-y-3">
-        <h3 className="text-xs font-semibold flex items-center gap-2" style={{ color: "var(--text-secondary)" }}>
-          <WarehouseIcon className="h-3.5 w-3.5" /> {t2.processing.stockTitle}
+        <h3 className="section-heading">
+          <WarehouseIcon className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /> {t2.processing.stockTitle}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {warehouses.map((wh) => {
             const items = warehouseStock.filter((s) => s.warehouseId === wh.id);
             const totalMt = items.reduce((a, b) => a + b.quantityMt, 0);
-            const pct = Math.min(100, Math.round((totalMt / wh.capacityMt) * 100));
+            const pct = wh.capacityMt > 0 ? Math.min(100, Math.round((totalMt / wh.capacityMt) * 100)) : 0;
             const name = lang === "fa" ? wh.nameFa : lang === "ps" ? wh.namePs : wh.nameEn;
             return (
-              <div key={wh.id} className="surface surface-lift p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="chip active mono text-[11px]">{wh.code}</span>
-                  <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{formatNumber(totalMt, 1)} / {formatNumber(wh.capacityMt, 0)} {t.common.mt}</span>
+              <div key={wh.id} className="surface surface-lift p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="code-tag">{wh.code}</span>
+                  <span className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                    {formatNumber(totalMt, 1)} / {formatNumber(wh.capacityMt, 0)} {t.common.mt} ({pct}%)
+                  </span>
                 </div>
                 <p className="text-sm font-semibold">{name}</p>
-                <div className="progress-bar"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
-                <div className="space-y-1.5 pt-2" style={{ borderTop: "1px solid var(--border-hair)" }}>
+                <div className="progress-bar">
+                  <div className="progress-fill" style={{ width: `${pct}%`, background: pct >= 90 ? "var(--amber)" : "var(--accent)" }} />
+                </div>
+                <div className="space-y-1.5 pt-2.5" style={{ borderTop: "1px solid var(--border-hair)" }}>
                   {items.map((item) => (
-                    <div key={`${item.warehouseId}-${item.saltGrade}`} className="flex items-center justify-between text-xs">
-                      <span className="truncate max-w-[180px]" style={{ color: "var(--text-secondary)" }}>{t.grades[item.saltGrade]}</span>
-                      <span className="mono font-semibold">{formatNumber(item.quantityMt, 1)} {t.common.mt}</span>
+                    <div key={`${item.warehouseId}-${item.saltGrade}`} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate" style={{ color: "var(--text-secondary)" }}>{t.grades[item.saltGrade]}</span>
+                      <span className="mono font-semibold shrink-0">{formatNumber(item.quantityMt, 1)} {t.common.mt}</span>
                     </div>
                   ))}
+                  {items.length === 0 ? <p className="text-xs" style={{ color: "var(--text-muted)" }}>—</p> : null}
                 </div>
               </div>
             );
@@ -110,7 +117,7 @@ export function ProcessingInventoryModule({
 
       {/* Processing Batches Table */}
       <div className="surface overflow-hidden">
-        <div className="table-header-icon"><Factory className="h-3.5 w-3.5" /><span>{t2.processing.batchTableTitle}</span></div>
+        <div className="table-header-icon"><Factory className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /><span>{t2.processing.batchTableTitle}</span></div>
         <div className="table-wrap">
           <DataTable tableId="processing-batches" name={t2.processing.batchTableTitle} numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
             <thead>
@@ -121,13 +128,13 @@ export function ProcessingInventoryModule({
                 const foodOk = b.iodinePpm >= 30 && b.iodinePpm <= 60;
                 return (
                   <tr key={b.id}>
-                    <td className="px-4 py-3 mono font-semibold">{b.batchCode}</td>
-                    <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}><span className="inline-flex items-center gap-1.5"><Package className="h-3.5 w-3.5" /> {t.grades[b.saltGrade]}</span></td>
-                    <td className="px-4 py-3 mono">{b.warehouseCode}</td>
-                    <td className="px-4 py-3 text-end mono">{formatNumber(b.intakeTonnageMt, 1)}</td>
-                    <td className="px-4 py-3 text-end mono font-semibold">{formatNumber(b.outputTonnageMt, 1)}</td>
-                    <td className="px-4 py-3 text-end mono" style={{ color: "var(--amber)" }}>-{formatNumber(b.shrinkageMt, 1)}</td>
-                    <td className="px-4 py-3">{foodOk ? <span className="inline-flex items-center gap-1" style={{ color: "var(--green)" }}><CheckCircle2 className="h-3.5 w-3.5" /> {b.iodinePpm} ppm ({t2.processing.iodineCompliant})</span> : <span style={{ color: "var(--text-muted)" }}>{b.iodinePpm} ppm ({t2.processing.iodineWarning})</span>}</td>
+                    <td className="mono font-semibold">{b.batchCode}</td>
+                    <td style={{ color: "var(--text-secondary)" }}><span className="inline-flex items-center gap-1.5"><Package className="h-3.5 w-3.5" /> {t.grades[b.saltGrade]}</span></td>
+                    <td className="mono">{b.warehouseCode}</td>
+                    <td className="text-end mono">{formatNumber(b.intakeTonnageMt, 1)}</td>
+                    <td className="text-end mono font-semibold">{formatNumber(b.outputTonnageMt, 1)}</td>
+                    <td className="text-end mono" style={{ color: "var(--amber)" }}>-{formatNumber(b.shrinkageMt, 1)}</td>
+                    <td>{foodOk ? <span className="inline-flex items-center gap-1 font-medium" style={{ color: "var(--green)" }}><CheckCircle2 className="h-3.5 w-3.5" /> {b.iodinePpm} ppm ({t2.processing.iodineCompliant})</span> : <span style={{ color: "var(--text-muted)" }}>{b.iodinePpm} ppm ({t2.processing.iodineWarning})</span>}</td>
                   </tr>
                 );
               })}
@@ -138,7 +145,7 @@ export function ProcessingInventoryModule({
 
       {/* Transfers */}
       <div className="surface p-5 space-y-4">
-        <h3 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.processing.transferSectionTitle}</h3>
+        <h3 className="section-heading">{t2.processing.transferSectionTitle}</h3>
         {perms.canManageInventory && onCreateTransfer && (
           <form onSubmit={async (e) => { e.preventDefault(); await onCreateTransfer({ type: trfType, fromWarehouseCode: trfFrom, toWarehouseCode: trfType === "TRANSFER" ? trfTo : undefined, saltGrade: trfGrade, quantityMt: trfQty, reason: trfReason }); }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
             <select aria-label={t2.processing.transferType} value={trfType} onChange={(e) => setTrfType(e.target.value as "TRANSFER" | "SHRINKAGE_ADJUSTMENT")} className="field"><option value="TRANSFER">{t2.processing.warehouseTransfer}</option><option value="SHRINKAGE_ADJUSTMENT">{t2.processing.shrinkageAdjustment}</option></select>
@@ -151,13 +158,13 @@ export function ProcessingInventoryModule({
         )}
         <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
           {inventoryTransfers.map((trf) => (
-            <div key={trf.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <span className="chip active mono text-[10.5px] me-2">{trf.transferCode}</span>
+            <div key={trf.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="code-tag">{trf.transferCode}</span>
                 <span className="font-medium">{trf.type === "TRANSFER" ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}` : formatTranslationTemplate(t2.processing.shrinkageSummary, { warehouse: trf.fromWarehouseCode })}</span>
-                <span className="ms-2" style={{ color: "var(--text-muted)" }}>({t.grades[trf.saltGrade]}) · {trf.reason}</span>
+                <span style={{ color: "var(--text-muted)" }}>({t.grades[trf.saltGrade]}) · {trf.reason}</span>
               </div>
-              <span className="mono font-semibold" style={{ color: "var(--amber)" }}>{trf.type === "TRANSFER" ? "" : "-"}{trf.quantityMt} MT</span>
+              <span className="mono font-semibold" style={{ color: "var(--amber)" }}>{trf.type === "TRANSFER" ? "" : "-"}{trf.quantityMt} {t.common.mt}</span>
             </div>
           ))}
         </div>
@@ -180,11 +187,32 @@ function DispatchedSalt({ tickets, gradeLabel, text, mtLabel }: { tickets: Weigh
   const totalKg = list.reduce((sum, row) => sum + row.netKg, 0);
   return (
     <div className="surface overflow-hidden">
-      <div className="table-header-icon justify-between"><span>{text.dispatchedSalt}</span><span className="mono">{formatNumber(totalKg / 1000, 2)} {mtLabel}</span></div>
+      <div className="table-header-icon justify-between">
+        <span>{text.dispatchedSalt}</span>
+        <span className="code-tag">{formatNumber(totalKg / 1000, 2)} {mtLabel}</span>
+      </div>
       <div className="table-wrap">
         <DataTable tableId="dispatched-salt" name={text.dispatchedSalt} numericColumns={[2, 3, 4]} className="w-full text-start text-xs">
-          <thead><tr><th>{text.buyer}</th><th>{text.grade}</th><th>{text.loads}</th><th>{text.netMt}</th><th>{text.value}</th></tr></thead>
-          <tbody>{list.map((row) => <tr key={`${row.buyer}-${row.grade}`}><td className="px-4 py-2">{row.buyer}</td><td className="px-4 py-2">{row.grade}</td><td className="px-4 py-2 mono">{row.loads}</td><td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td><td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td></tr>)}</tbody>
+          <thead>
+            <tr>
+              <th>{text.buyer}</th>
+              <th>{text.grade}</th>
+              <th className="text-end">{text.loads}</th>
+              <th className="text-end">{text.netMt}</th>
+              <th className="text-end">{text.value}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((row) => (
+              <tr key={`${row.buyer}-${row.grade}`}>
+                <td className="font-medium">{row.buyer}</td>
+                <td style={{ color: "var(--text-secondary)" }}>{row.grade}</td>
+                <td className="text-end mono">{row.loads}</td>
+                <td className="text-end mono font-semibold">{formatNumber(row.netKg / 1000, 2)}</td>
+                <td className="text-end mono">{formatNumber(row.valueAfn, 0)} ؋</td>
+              </tr>
+            ))}
+          </tbody>
         </DataTable>
       </div>
     </div>

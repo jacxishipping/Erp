@@ -20,9 +20,9 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
       <div className="surface p-10 text-center space-y-3 anim-enter">
         <div
           className="mx-auto h-12 w-12 rounded-full flex items-center justify-center"
-          style={{ background: "var(--bg-elevated)" }}
+          style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}
         >
-          <Lock className="h-5 w-5 text-slate-400" />
+          <Lock className="h-5 w-5" />
         </div>
         <h3 className="text-sm font-semibold">{t.audit.title}</h3>
         <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-secondary)" }}>
@@ -33,63 +33,69 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
   }
 
   return (
-    <div className="space-y-5 anim-enter">
-      <div className="flex items-start gap-3">
-        <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5" style={{ color: "var(--text-muted)" }} />
-        <div>
-          <h2 className="text-[20px] font-semibold tracking-tight">
-            {t.audit.title}
-          </h2>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-            {t.audit.subtitle}
-          </p>
+    <div className="space-y-6 anim-enter">
+      <div className="page-header">
+        <div className="flex items-start gap-3">
+          <span
+            className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+            style={{ background: "var(--accent-subtle)", color: "var(--accent)" }}
+          >
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="page-title">{t.audit.title}</h2>
+            <p className="page-subtitle">{t.audit.subtitle}</p>
+          </div>
         </div>
       </div>
 
       {/* Activity Timeline Feed */}
       <div className="surface p-5 space-y-4">
-        {logs.map((entry, idx) => (
-          <div key={entry.id} className="flex gap-3">
-            <div className="flex flex-col items-center">
-              <span
-                className={`w-2.5 h-2.5 rounded-full mt-1 ${
-                  entry.action === "VOID_APPROVE"
-                    ? "bg-rose-400"
-                    : entry.action === "VOID_REQUEST"
-                    ? "bg-amber-400"
-                    : entry.action === "SYNC_RECONCILE"
-                    ? "bg-indigo-400"
-                    : "bg-emerald-400"
-                }`}
-              />
-              {idx < logs.length - 1 && (
+        {logs.map((entry, idx) => {
+          const tone =
+            entry.action === "VOID_APPROVE"
+              ? { dot: "var(--rose)", badge: "badge-rose" }
+              : entry.action === "VOID_REQUEST"
+              ? { dot: "var(--amber)", badge: "badge-amber" }
+              : entry.action === "SYNC_RECONCILE"
+              ? { dot: "var(--sky)", badge: "badge-sky" }
+              : { dot: "var(--green)", badge: "badge-green" };
+          return (
+            <div key={entry.id} className="flex gap-3.5">
+              <div className="flex flex-col items-center">
                 <span
-                  className="w-px flex-1 mt-1"
-                  style={{ background: "var(--border-hair)" }}
+                  className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
+                  style={{ background: tone.dot }}
                 />
-              )}
-            </div>
-            <div className="pb-3 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-                <span className="chip active mono text-[10.5px]">
-                  {t.audit.actions[entry.action] ?? entry.action}
-                </span>
-                <span className="mono font-semibold">{entry.recordRef}</span>
-                <span style={{ color: "var(--text-secondary)" }}>
-                  — {entry.summary}
-                </span>
+                {idx < logs.length - 1 && (
+                  <span
+                    className="w-px flex-1 mt-1.5"
+                    style={{ background: "var(--border-hair)" }}
+                  />
+                )}
               </div>
-              <div
-                className="text-[11px] mono mt-1"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {new Date(entry.createdAt).toLocaleString()} · {t.audit.tables[entry.tableName] ?? entry.tableName} ·{" "}
-                {entry.actorName}{entry.actorRole ? ` (${t.roles[entry.actorRole]})` : ""}
+              <div className="pb-3.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+                  <span className={`badge ${tone.badge} mono`}>
+                    {t.audit.actions[entry.action] ?? entry.action}
+                  </span>
+                  <span className="code-tag">{entry.recordRef}</span>
+                  <span style={{ color: "var(--text-primary)" }}>
+                    {entry.summary}
+                  </span>
+                </div>
+                <div
+                  className="text-[11px] mono mt-1.5"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {new Date(entry.createdAt).toLocaleString()} · {t.audit.tables[entry.tableName] ?? entry.tableName} ·{" "}
+                  {entry.actorName}{entry.actorRole ? ` (${t.roles[entry.actorRole]})` : ""}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-        {logs.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{t.audit.noEntries}</p> : null}
+          );
+        })}
+        {logs.length === 0 ? <p className="empty-state">{t.audit.noEntries}</p> : null}
       </div>
     </div>
   );

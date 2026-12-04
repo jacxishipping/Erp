@@ -122,9 +122,11 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
     return (
       <div className="space-y-6 anim-enter">
         <div className="surface p-10 text-center space-y-3">
-          <Lock className="mx-auto h-5 w-5 text-slate-400" />
+          <div className="mx-auto h-12 w-12 rounded-full flex items-center justify-center" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+            <Lock className="h-5 w-5" />
+          </div>
           <h3 className="text-sm font-semibold">{labels.title}</h3>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+          <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-secondary)" }}>
             {labels.restrictedDescription}
           </p>
         </div>
@@ -134,29 +136,29 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
   }
 
   if (!snapshot) {
-    return <div className="surface p-8 text-sm">{labels.loading}</div>;
+    return <div className="surface p-8 text-sm" style={{ color: "var(--text-secondary)" }}>{labels.loading}</div>;
   }
 
   return (
     <div className="space-y-6 anim-enter">
-      <div>
-        <h2 className="text-[20px] font-semibold tracking-tight">{labels.title}</h2>
-        <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-          {labels.description}
-        </p>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">{labels.title}</h2>
+          <p className="page-subtitle">{labels.description}</p>
+        </div>
       </div>
-      {message ? <p role="status" className="text-xs text-emerald-400">{message}</p> : null}
+      {message ? <div role="status" className="alert-banner alert-banner-success text-xs font-medium" style={{ color: "var(--green)" }}>{message}</div> : null}
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
-      {busy && <p role="status">{ui.saving}</p>}
+      {busy && <div role="status" className="alert-banner text-xs" style={{ color: "var(--text-secondary)" }}>{ui.saving}</div>}
       <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
       <TranslationsEditor
         labels={labels}
         catalog={translationCatalog}
         onSave={(catalog) => commit({ section: "translations", catalog }, t2.settings.translationsSaved)}
       />
-      <fieldset disabled={busy} className="async-fields">
-      <section className="surface p-4 space-y-3">
-        <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
+      <fieldset disabled={busy} className="async-fields space-y-6">
+      <section className="surface p-5 space-y-4">
+        <h3 className="section-heading">
           {labels.companyRates}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -177,7 +179,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
+        <h3 className="section-heading">
           {labels.quarryZones}
         </h3>
         {snapshot.zones.map((zone) => (
@@ -187,7 +189,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
+        <h3 className="section-heading">
           {labels.warehouses}
         </h3>
         {snapshot.warehouses.map((warehouse) => (
@@ -202,7 +204,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
+        <h3 className="section-heading">
           {labels.buyers}
         </h3>
         {snapshot.customers.map((customer) => (
@@ -217,8 +219,8 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
         {snapshot.customers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noBuyers}</p> : null}
       </section>
 
-      <section className="surface p-4 space-y-3">
-        <h3 className="text-xs font-semibold " style={{ color: "var(--text-secondary)" }}>
+      <section className="surface p-5 space-y-4">
+        <h3 className="section-heading">
           {labels.operators}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
@@ -339,11 +341,11 @@ function TranslationsEditor({
   }
 
   return (
-    <section className="surface p-4 space-y-3">
+    <section className="surface p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider">{labels.translationsTitle}</h3>
-          <p className="text-[11px] mt-1" style={{ color: "var(--text-secondary)" }}>{labels.translationsDescription}</p>
+          <h3 className="section-heading">{labels.translationsTitle}</h3>
+          <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>{labels.translationsDescription}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="btn cursor-pointer">
@@ -414,12 +416,12 @@ function translationEditorError(
 
 function LanguagePreference({ labels, lang, onLanguageChange }: { labels: Phase2Dict["settings"]; lang: LangCode; onLanguageChange: (lang: LangCode) => void }) {
   return (
-    <section className="surface p-4 space-y-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
+    <section className="surface p-5 space-y-3">
+      <h3 className="section-heading">
         {labels.languageSection}
       </h3>
       <label className="block space-y-1 max-w-sm">
-        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{labels.applicationLanguage}</span>
+        <span className="field-label">{labels.applicationLanguage}</span>
         <select
           aria-label={labels.applicationLanguage}
           className="field w-full text-xs"
@@ -429,7 +431,7 @@ function LanguagePreference({ labels, lang, onLanguageChange }: { labels: Phase2
           {(["en", "fa", "ps"] as const).map((value) => <option key={value} value={value}>{labels.languages[value]}</option>)}
         </select>
       </label>
-      <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+      <p className="text-[11.5px]" style={{ color: "var(--text-muted)" }}>
         {labels.languageStorageHint}
       </p>
     </section>
@@ -439,15 +441,15 @@ function LanguagePreference({ labels, lang, onLanguageChange }: { labels: Phase2
 function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: MineZone) => void; labels: Phase2Dict["settings"] }) {
   const [draft, setDraft] = useState(zone);
   return (
-    <div className="surface p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="chip active mono text-[11px]">{draft.code}</span>
-        <label className="text-xs flex items-center gap-2">
+    <div className="surface p-5 space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="code-tag">{draft.code}</span>
+        <label className="text-xs flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
           {labels.active}
         </label>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
         <Field label={labels.englishName} value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
         <Field label={labels.dariName} value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
         <Field label={labels.pashtoName} value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
@@ -457,7 +459,7 @@ function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: M
         <Field label={labels.reserves} value={String(draft.estimatedReservesMt)} onChange={(value) => setDraft({ ...draft, estimatedReservesMt: Number(value) })} />
         <Field label={labels.dailyTarget} value={String(draft.dailyTargetMt)} onChange={(value) => setDraft({ ...draft, dailyTargetMt: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>{labels.saveZone}</button>
+      <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveZone}</button>
     </div>
   );
 }
@@ -465,9 +467,9 @@ function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: M
 function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void; labels: Phase2Dict["settings"] }) {
   const [draft, setDraft] = useState(warehouse);
   return (
-    <div className="surface p-4 space-y-3">
-      <span className="chip active mono text-[11px]">{draft.code}</span>
-      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3">
+    <div className="surface p-5 space-y-3.5">
+      <span className="code-tag">{draft.code}</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
         <Field label={labels.englishName} value={draft.nameEn} onChange={(value) => setDraft({ ...draft, nameEn: value })} />
         <Field label={labels.dariName} value={draft.nameFa} onChange={(value) => setDraft({ ...draft, nameFa: value })} />
         <Field label={labels.pashtoName} value={draft.namePs} onChange={(value) => setDraft({ ...draft, namePs: value })} />
@@ -479,7 +481,7 @@ function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; 
         />
         <Field label={labels.capacity} value={String(draft.capacityMt)} onChange={(value) => setDraft({ ...draft, capacityMt: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>{labels.saveWarehouse}</button>
+      <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveWarehouse}</button>
     </div>
   );
 }
@@ -487,9 +489,9 @@ function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; 
 function CustomerEditor({ customer, onSave, labels, customerTypes }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void; labels: Phase2Dict["settings"]; customerTypes: Phase2Dict["finance"]["customerTypes"] }) {
   const [draft, setDraft] = useState(customer);
   return (
-    <div className="surface p-4 space-y-3">
-      <span className="chip active mono text-[11px]">{draft.code}</span>
-      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3">
+    <div className="surface p-5 space-y-3.5">
+      <span className="code-tag">{draft.code}</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
         <Field label={labels.buyer} value={draft.companyName} onChange={(value) => setDraft({ ...draft, companyName: value })} />
         <Field label={labels.phone} value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
         <Select

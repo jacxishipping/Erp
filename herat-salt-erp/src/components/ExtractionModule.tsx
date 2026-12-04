@@ -120,19 +120,15 @@ export function ExtractionModule({
   }
 
   return (
-    <div className="space-y-5 anim-enter">
-      {errorMsg ? <p className="text-xs text-rose-400" role="alert">{errorMsg}</p> : null}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 anim-enter">
+      <div className="page-header">
         <div>
-          <h2 className="text-[20px] font-semibold tracking-tight">
-            {t.extraction.title}
-          </h2>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-            {t.extraction.subtitle}
-          </p>
+          <h2 className="page-title">{t.extraction.title}</h2>
+          <p className="page-subtitle">{t.extraction.subtitle}</p>
         </div>
         {perms.canCreateExtractionLog && (
           <button
+            type="button"
             onClick={() => setShowForm((v) => !v)}
             className="btn btn-primary shrink-0"
           >
@@ -142,19 +138,21 @@ export function ExtractionModule({
         )}
       </div>
 
+      {errorMsg ? (
+        <div className="alert-banner alert-banner-error" role="alert">
+          <span className="text-xs font-medium">{errorMsg}</span>
+        </div>
+      ) : null}
+
       {/* Zone Quota Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {zones.map((z) => {
-          const pct = Math.min(
-            100,
-            Math.round((z.todayExtractedMt / z.dailyTargetMt) * 100)
-          );
-          const name =
-            lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn;
+          const pct = z.dailyTargetMt > 0 ? Math.min(100, Math.round((z.todayExtractedMt / z.dailyTargetMt) * 100)) : 0;
+          const name = lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn;
           return (
-            <div key={z.id} className="surface surface-lift p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="chip active mono text-[11px]">{z.code}</span>
+            <div key={z.id} className="surface surface-lift p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="code-tag">{z.code}</span>
                 <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                   {z.region} · {z.zoneType}
                 </span>
@@ -167,26 +165,23 @@ export function ExtractionModule({
                     {formatNumber(z.todayExtractedMt, 1)} / {z.dailyTargetMt} {t.common.mt}
                   </strong>
                 </span>
-                <span className="mono font-semibold" style={{ color: "var(--accent)" }}>{pct}%</span>
+                <span className="mono font-semibold" style={{ color: pct >= 85 ? "var(--green)" : "var(--accent)" }}>{pct}%</span>
               </div>
-              <div
-                className="h-1.5 w-full rounded-full overflow-hidden"
-                style={{ background: "var(--bg-elevated)" }}
-              >
+              <div className="progress-bar">
                 <div
-                  className="h-full rounded-full"
-                  style={{ width: `${pct}%`, background: "var(--accent)" }}
+                  className="progress-fill"
+                  style={{ width: `${pct}%`, background: pct >= 85 ? "var(--green)" : "var(--accent)" }}
                 />
               </div>
               <div
-                className="flex justify-between text-[11px] mono pt-1"
+                className="flex justify-between gap-2 text-[11px] mono pt-1"
                 style={{ color: "var(--text-muted)" }}
               >
                 <span>
                   {t.extraction.reserves}: {formatNumber(z.estimatedReservesMt, 0)}{" "}
                   {t.common.mt}
                 </span>
-                <span>{z.gpsCoords}</span>
+                <span className="truncate">{z.gpsCoords}</span>
               </div>
             </div>
           );
@@ -197,7 +192,7 @@ export function ExtractionModule({
       {showForm && perms.canCreateExtractionLog && (
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.zone}</span>
               <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="field w-full">
                 {zones.map((z) => (
@@ -205,32 +200,32 @@ export function ExtractionModule({
                 ))}
               </select>
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.shift}</span>
               <select value={shiftCode} onChange={(e) => setShiftCode(e.target.value as "SHIFT_A_DAY" | "SHIFT_B_NIGHT")} className="field w-full">
                 <option value="SHIFT_A_DAY">{t.extraction.shiftDay}</option>
                 <option value="SHIFT_B_NIGHT">{t.extraction.shiftNight}</option>
               </select>
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.method}</span>
               <select value={method} onChange={(e) => setMethod(e.target.value as ExtractionMethod)} className="field w-full">
                 {Object.entries(t.methods).map(([k, label]) => (<option key={k} value={k}>{label}</option>))}
               </select>
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.date}</span>
               <input type="date" required value={logDate} onChange={(e) => setLogDate(e.target.value)} className="field w-full" />
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.rawTonnage}</span>
               <input type="number" step="0.1" required min={0.5} value={rawTonnageMt} onChange={(e) => setRawTonnageMt(e.target.value)} className="field w-full mono" />
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.crewLead}</span>
               <input required value={crewLeadName} onChange={(e) => setCrewLeadName(e.target.value)} className="field w-full" placeholder={t.extraction.crewLeadPlaceholder} />
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.equipment}</span>
               <select value={equipmentCode} onChange={(e) => setEquipmentCode(e.target.value)} className="field w-full">
                 {fleetAssets.length > 0
@@ -238,11 +233,11 @@ export function ExtractionModule({
                   : FLEET_ASSETS.map((asset) => (<option key={asset.code} value={asset.code}>{asset.code} ({t.extraction[asset.label]})</option>))}
               </select>
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.fuelLiters}</span>
               <input type="number" required min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(e.target.value)} className="field w-full mono" />
             </label>
-            <label className="block space-y-1.5">
+            <label className="block space-y-1">
               <span className="field-label">{t.extraction.engineHours} / {t.extraction.moisturePct}</span>
               <div className="grid grid-cols-2 gap-2">
                 <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(e.target.value)} className="field w-full mono" />
@@ -251,7 +246,7 @@ export function ExtractionModule({
             </label>
           </div>
 
-          <label className="block space-y-1.5">
+          <label className="block space-y-1">
             <span className="field-label">{t.extraction.notes}</span>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder={t.extraction.notesPlaceholder} />
           </label>
@@ -293,34 +288,34 @@ export function ExtractionModule({
             <tbody>
               {extractionLogs.map((log) => (
                 <tr key={log.id}>
-                  <td className="px-4 py-3">
+                  <td>
                     <span className="inline-flex items-center gap-1.5 mono font-medium">
-                      <Mountain className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
+                      <Mountain className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
                       {log.zoneCode}
                     </span>
                   </td>
-                  <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>
+                  <td style={{ color: "var(--text-secondary)" }}>
                     {log.shiftCode === "SHIFT_A_DAY"
                       ? t.extraction.shiftDay
                       : t.extraction.shiftNight}
                   </td>
-                  <td className="px-4 py-3" style={{ color: "var(--text-secondary)" }}>
+                  <td style={{ color: "var(--text-secondary)" }}>
                     {t.methods[log.method]}
                   </td>
-                  <td className="px-4 py-3 font-medium">{log.crewLeadName}</td>
-                  <td className="px-4 py-3 mono" style={{ color: "var(--text-muted)" }}>
+                  <td className="font-medium">{log.crewLeadName}</td>
+                  <td className="mono" style={{ color: "var(--text-muted)" }}>
                     {log.equipmentCode} ({log.engineHoursDelta} {t.common.hours})
                   </td>
-                  <td className="px-4 py-3 text-end mono font-semibold">
+                  <td className="text-end mono font-semibold">
                     {formatNumber(log.rawTonnageMt, 1)} {t.common.mt}
                   </td>
-                  <td className="px-4 py-3 text-end mono">
+                  <td className="text-end mono">
                     <span className="inline-flex items-center gap-1" style={{ color: "var(--amber)" }}>
                       <Fuel className="h-3 w-3" />
                       {log.fuelUsedL} {t.common.liters}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <span className={log.syncState === "SYNCED" ? "status-dot green" : "status-dot amber"}>
                       {log.syncState === "SYNCED" ? t.common.synced : t.common.pending}
                     </span>
@@ -331,6 +326,7 @@ export function ExtractionModule({
           </DataTable>
         </div>
       </div>
+
       {/* Fleet Preventive Maintenance & Breakdown Downtime */}
       {fleetAssets.length > 0 && (
         <div className="surface overflow-hidden">
@@ -353,32 +349,33 @@ export function ExtractionModule({
               <tbody>
                 {fleetAssets.map((f) => (
                   <tr key={f.id}>
-                    <td className="px-4 py-3">
+                    <td>
                       <div className="mono font-medium">{f.assetCode}</div>
-                      <div style={{ color: "var(--text-muted)" }}>{f.name}</div>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{f.name}</div>
                     </td>
-                    <td className="px-4 py-3 text-end mono">{f.engineHours}</td>
-                    <td className="px-4 py-3 text-end mono">{f.nextServiceHours}</td>
-                    <td className="px-4 py-3 text-end mono" style={{ color: "var(--amber)" }}>
+                    <td className="text-end mono">{f.engineHours}</td>
+                    <td className="text-end mono">{f.nextServiceHours}</td>
+                    <td className="text-end mono" style={{ color: "var(--amber)" }}>
                       {f.downtimeHoursMonth} {t.common.hours}
                     </td>
-                    <td className="px-4 py-3">
+                    <td>
                       <span
                         className={
                           f.status === "OPERATIONAL"
-                            ? "text-emerald-400"
+                            ? "status-dot green"
                             : f.status === "SERVICE_DUE"
-                            ? "text-amber-400"
-                            : "text-rose-400"
+                            ? "status-dot amber"
+                            : "status-dot rose"
                         }
                       >
-                        ● {fleetStatusLabel(f.status, t)}
+                        {fleetStatusLabel(f.status, t)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-end space-x-1.5">
+                    <td className="text-end">
                       {perms.canCreateExtractionLog && onFleetMaintenance && (
-                        <>
+                        <div className="inline-flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() =>
                               handleFleetMaintenance(
                                 f.id,
@@ -392,6 +389,7 @@ export function ExtractionModule({
                             {t.extraction.completeService}
                           </button>
                           <button
+                            type="button"
                             onClick={() =>
                               handleFleetMaintenance(
                                 f.id,
@@ -404,7 +402,7 @@ export function ExtractionModule({
                           >
                             {formatTranslationTemplate(t.extraction.logBreakdown, { hours: 2.5 })}
                           </button>
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>

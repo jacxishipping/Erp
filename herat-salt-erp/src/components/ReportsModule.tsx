@@ -42,9 +42,11 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
   if (!perms.canViewFinancials) {
     return (
       <div className="surface p-10 text-center space-y-3 anim-enter">
-        <Lock className="mx-auto h-5 w-5 text-slate-400" />
+        <div className="mx-auto h-12 w-12 rounded-full flex items-center justify-center" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+          <Lock className="h-5 w-5" />
+        </div>
         <h3 className="text-sm font-semibold">{t2.reports.title}</h3>
-        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{t2.reports.restrictedDescription}</p>
+        <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-secondary)" }}>{t2.reports.restrictedDescription}</p>
       </div>
     );
   }
@@ -56,14 +58,16 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
 
   return (
     <div className="space-y-6 anim-enter">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight">{t2.reports.title}</h2>
-        <p className="text-[13px] mt-0.5" style={{ color: "var(--text-secondary)" }}>{t2.reports.subtitle}</p>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">{t2.reports.title}</h2>
+          <p className="page-subtitle">{t2.reports.subtitle}</p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Summary label={t2.reports.dispatchedSalt} value={`${formatNumber(dispatchedKg / 1000, 2)} ${t.common.mt}`} />
-        <Summary label={t2.reports.dispatchValue} value={`${formatNumber(dispatchedAfn, 0)} ؋`} />
+        <Summary label={t2.reports.dispatchedSalt} value={`${formatNumber(dispatchedKg / 1000, 2)} ${t.common.mt}`} accent />
+        <Summary label={t2.reports.dispatchValue} value={`${formatNumber(dispatchedAfn, 0)} ؋`} accent />
         <Summary label={t2.reports.buyerBalances} value={`${formatNumber(outstandingAfn, 0)} ؋`} />
         <Summary label={t2.reports.financialReports} value={`${formatNumber(expenseAfn, 0)} ؋`} />
       </div>
@@ -73,8 +77,24 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
           <div className="table-header-icon"><span>{t2.reports.dispatchedByBuyer}</span></div>
           <div className="table-wrap">
             <DataTable tableId="buyer-dispatch-report" name={t2.reports.dispatchedByBuyer} numericColumns={[1, 2, 3]} className="w-full text-start text-xs">
-              <thead><tr><th>{t2.reports.buyer}</th><th>{t2.reports.loads}</th><th>{t2.reports.netMt}</th><th>{t2.reports.value}</th></tr></thead>
-              <tbody>{sales.map((row) => <tr key={row.buyer}><td className="px-4 py-2">{row.buyer}</td><td className="px-4 py-2 mono">{row.loads}</td><td className="px-4 py-2 mono">{formatNumber(row.netKg / 1000, 2)}</td><td className="px-4 py-2 mono">{formatNumber(row.valueAfn, 0)} ؋</td></tr>)}</tbody>
+              <thead>
+                <tr>
+                  <th>{t2.reports.buyer}</th>
+                  <th className="text-end">{t2.reports.loads}</th>
+                  <th className="text-end">{t2.reports.netMt}</th>
+                  <th className="text-end">{t2.reports.value}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((row) => (
+                  <tr key={row.buyer}>
+                    <td className="font-medium">{row.buyer}</td>
+                    <td className="text-end mono">{row.loads}</td>
+                    <td className="text-end mono font-semibold">{formatNumber(row.netKg / 1000, 2)}</td>
+                    <td className="text-end mono">{formatNumber(row.valueAfn, 0)} ؋</td>
+                  </tr>
+                ))}
+              </tbody>
             </DataTable>
           </div>
         </div>
@@ -82,21 +102,51 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
           <div className="table-header-icon"><span>{t2.reports.financialReportsByCategory}</span></div>
           <div className="table-wrap">
             <DataTable tableId="expense-category-report" name={t2.reports.financialReportsByCategory} numericColumns={[1, 2]} className="w-full text-start text-xs">
-              <thead><tr><th>{t2.reports.report}</th><th>{t2.reports.lines}</th><th>{t2.reports.amount}</th></tr></thead>
-              <tbody>{categories.map((row) => <tr key={row.category}><td className="px-4 py-2">{t2.reports.expenseCategories[row.category] || row.category}</td><td className="px-4 py-2 mono">{row.count}</td><td className="px-4 py-2 mono">{formatNumber(row.amountAfn, 0)} ؋</td></tr>)}</tbody>
+              <thead>
+                <tr>
+                  <th>{t2.reports.report}</th>
+                  <th className="text-end">{t2.reports.lines}</th>
+                  <th className="text-end">{t2.reports.amount}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categories.map((row) => (
+                  <tr key={row.category}>
+                    <td className="font-medium">{t2.reports.expenseCategories[row.category] || row.category}</td>
+                    <td className="text-end mono">{row.count}</td>
+                    <td className="text-end mono font-semibold">{formatNumber(row.amountAfn, 0)} ؋</td>
+                  </tr>
+                ))}
+              </tbody>
             </DataTable>
           </div>
         </div>
       </div>
 
       <div className="surface overflow-hidden">
-        <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
-          <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{t2.reports.reportLines}</span>
-        </div>
+        <div className="table-header-icon"><span>{t2.reports.reportLines}</span></div>
         <div className="table-wrap">
           <DataTable tableId="expense-report-lines" name={t2.reports.reportLines} numericColumns={[4]} dateColumns={[0]} className="w-full text-start text-xs">
-            <thead><tr><th>{t2.reports.date}</th><th>{t2.reports.report}</th><th>{t2.reports.payee}</th><th>{t2.reports.description}</th><th>{t2.reports.amount}</th></tr></thead>
-            <tbody>{mineExpenses.map((expense) => <tr key={expense.expenseCode}><td className="px-4 py-2 mono whitespace-nowrap">{expense.recordedAt.slice(0, 10)}</td><td className="px-4 py-2 whitespace-nowrap">{t2.reports.expenseCategories[expense.category] || expense.category}</td><td className="px-4 py-2">{expense.payee}</td><td className="px-4 py-2">{expense.description}</td><td className="px-4 py-2 mono whitespace-nowrap">{formatNumber(expense.amountAfn, 0)} ؋</td></tr>)}</tbody>
+            <thead>
+              <tr>
+                <th>{t2.reports.date}</th>
+                <th>{t2.reports.report}</th>
+                <th>{t2.reports.payee}</th>
+                <th>{t2.reports.description}</th>
+                <th className="text-end">{t2.reports.amount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mineExpenses.map((expense) => (
+                <tr key={expense.expenseCode}>
+                  <td className="mono whitespace-nowrap" style={{ color: "var(--text-muted)" }}>{expense.recordedAt.slice(0, 10)}</td>
+                  <td className="whitespace-nowrap font-medium">{t2.reports.expenseCategories[expense.category] || expense.category}</td>
+                  <td>{expense.payee}</td>
+                  <td style={{ color: "var(--text-secondary)" }}>{expense.description}</td>
+                  <td className="text-end mono font-semibold whitespace-nowrap">{formatNumber(expense.amountAfn, 0)} ؋</td>
+                </tr>
+              ))}
+            </tbody>
           </DataTable>
         </div>
       </div>
@@ -104,6 +154,11 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
   );
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
-  return <div className="surface p-4"><p className="text-xs" style={{ color: "var(--text-muted)" }}>{label}</p><p className="mono text-lg font-semibold mt-1">{value}</p></div>;
+function Summary({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="surface surface-lift p-5 space-y-2">
+      <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>{label}</p>
+      <p className="kpi-value mono tnum" style={{ color: accent ? "var(--accent)" : "var(--text-primary)" }}>{value}</p>
+    </div>
+  );
 }
