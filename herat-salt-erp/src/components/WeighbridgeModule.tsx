@@ -20,6 +20,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { DataTable } from "@/components/DataTable";
 import { Dialog } from "@/components/Dialog";
 import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, SaltGrade, TicketDirection, TicketStatus, UserRole, WeighbridgeTicket } from "@/types/erp";
@@ -777,9 +778,12 @@ export function WeighbridgeModule({
           >
             <div className="space-y-5">
               <div className="flex items-center justify-between pb-3.5" style={{ borderBottom: "1px solid var(--border-hair)" }}>
-                <div>
-                  <h3 className="text-[15px] font-semibold">{t.weighbridge.waybillTitle}</h3>
-                  <p className="mono text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{selectedWaybill.ticketNumber} · {selectedWaybill.scaleDeviceId}</p>
+                <div className="flex items-center gap-3">
+                  <BrandLogo size={38} />
+                  <div>
+                    <h3 className="text-[15px] font-semibold">{t.weighbridge.waybillTitle}</h3>
+                    <p className="mono text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{selectedWaybill.ticketNumber} · {selectedWaybill.scaleDeviceId}</p>
+                  </div>
                 </div>
                 <button type="button" onClick={() => setSelectedWaybill(null)} className="btn btn-ghost btn-icon no-print" aria-label={t.weighbridge.close}>
                   <X className="h-4 w-4" />

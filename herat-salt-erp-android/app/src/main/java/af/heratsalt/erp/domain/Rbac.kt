@@ -125,6 +125,7 @@ object Rbac {
             ErpModule.REPORTS -> p.canViewFinancials || p.canViewCompliance || role == UserRole.SITE_OPS_MANAGER
             ErpModule.HR_HSE -> p.canLogHse || p.canManagePayroll || p.canCreateExtractionLog
             ErpModule.AUDIT -> p.canViewAuditLogs
+            ErpModule.ADMIN_DATA -> role == UserRole.MINE_OWNER
         }
     }
 }

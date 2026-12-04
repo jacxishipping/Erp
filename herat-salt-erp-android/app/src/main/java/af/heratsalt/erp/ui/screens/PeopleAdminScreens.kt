@@ -313,6 +313,7 @@ fun SettingsScreen(
     onUpdateCompany: (AppSettings) -> Unit,
     onLockNow: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenAdminDataManager: (() -> Unit)? = null,
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
@@ -334,6 +335,32 @@ fun SettingsScreen(
             onBack = onBack,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (state.session?.role == UserRole.MINE_OWNER && onOpenAdminDataManager != null) {
+                item {
+                    MineCard(accentBorder = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = c.accent)
+                            Text("Admin Master Data Control (27)", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Direct edit and delete across all 27 ERP collections (quarry zones, Kanta tickets, extraction logs, warehouses, finance, payroll, operators, and audit logs).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        MinePrimaryButton(
+                            text = "Open Admin Data Manager",
+                            icon = Icons.Rounded.Storage,
+                            onClick = onOpenAdminDataManager,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
             // Language & Theme
             item {
                 MineCard {

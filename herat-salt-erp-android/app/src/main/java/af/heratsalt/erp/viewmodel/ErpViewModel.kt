@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import af.heratsalt.erp.data.ErpRepository
 import af.heratsalt.erp.data.QuarryRepository
+import af.heratsalt.erp.data.remote.AdminRecordMutationRequest
 import af.heratsalt.erp.data.sync.SyncWorker
 import af.heratsalt.erp.domain.Rbac
 import af.heratsalt.erp.domain.RolePermissions
@@ -1095,6 +1096,483 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         showMessage("Salary marked PAID for ${emp.fullName}")
+    }
+
+    // ─── Module 5: Full 27-Collection Admin Master Data Manager ───────
+
+    fun adminUpdateRecord(entity: String, key: String, data: Map<String, String>) {
+        if (_uiState.value.session?.role != UserRole.MINE_OWNER) {
+            showMessage("Only the Mine Owner (Admin) can edit records")
+            return
+        }
+        val syncId = UUID.randomUUID().toString()
+        val payload = AdminRecordMutationRequest(
+            action = "update",
+            entity = entity,
+            key = key,
+            data = data,
+        )
+        mutateState(
+            auditTable = entity,
+            auditRef = key,
+            auditAction = "ADMIN_UPDATE",
+            auditSummary = "Admin updated $entity record ($key)",
+            pendingSyncId = syncId,
+            pendingType = "ADMIN_RECORD_MUTATION",
+            pendingPayload = payload,
+        ) { erp ->
+            when (entity) {
+                "zones" -> erp.copy(
+                    zones = erp.zones.map { z ->
+                        if (z.code == key || z.id == key) {
+                            z.copy(
+                                nameEn = data["nameEn"] ?: z.nameEn,
+                                nameFa = data["nameFa"] ?: z.nameFa,
+                                namePs = data["namePs"] ?: z.namePs,
+                                region = data["region"] ?: z.region,
+                                zoneType = data["zoneType"] ?: z.zoneType,
+                                gpsCoords = data["gpsCoords"] ?: z.gpsCoords,
+                                dailyTargetMt = data["dailyTargetMt"]?.toDoubleOrNull() ?: z.dailyTargetMt,
+                                todayExtractedMt = data["todayExtractedMt"]?.toDoubleOrNull() ?: z.todayExtractedMt,
+                                estimatedReservesMt = data["estimatedReservesMt"]?.toDoubleOrNull() ?: z.estimatedReservesMt,
+                                isActive = data["isActive"]?.toBooleanStrictOrNull() ?: z.isActive,
+                            )
+                        } else z
+                    }
+                )
+                "fleetAssets" -> erp.copy(
+                    fleetAssets = erp.fleetAssets.map { f ->
+                        if (f.id == key || f.assetCode == key) {
+                            f.copy(
+                                name = data["name"] ?: f.name,
+                                category = data["category"] ?: f.category,
+                                status = data["status"] ?: f.status,
+                                engineHours = data["engineHours"]?.toDoubleOrNull() ?: f.engineHours,
+                                nextServiceHours = data["nextServiceHours"]?.toDoubleOrNull() ?: f.nextServiceHours,
+                                downtimeHoursMonth = data["downtimeHoursMonth"]?.toDoubleOrNull() ?: f.downtimeHoursMonth,
+                                lastServiceDate = data["lastServiceDate"] ?: f.lastServiceDate,
+                                lastNote = data["lastNote"] ?: f.lastNote,
+                            )
+                        } else f
+                    }
+                )
+                "extractionLogs" -> erp.copy(
+                    extractionLogs = erp.extractionLogs.map { l ->
+                        if (l.id == key || l.clientSyncId == key) {
+                            l.copy(
+                                zoneCode = data["zoneCode"] ?: l.zoneCode,
+                                shiftCode = data["shiftCode"] ?: l.shiftCode,
+                                logDate = data["logDate"] ?: l.logDate,
+                                rawTonnageMt = data["rawTonnageMt"]?.toDoubleOrNull() ?: l.rawTonnageMt,
+                                crewLeadName = data["crewLeadName"] ?: l.crewLeadName,
+                                equipmentCode = data["equipmentCode"] ?: l.equipmentCode,
+                                fuelUsedL = data["fuelUsedL"]?.toDoubleOrNull() ?: l.fuelUsedL,
+                                engineHoursDelta = data["engineHoursDelta"]?.toDoubleOrNull() ?: l.engineHoursDelta,
+                                moisturePct = data["moisturePct"]?.toDoubleOrNull() ?: l.moisturePct,
+                                notes = data["notes"] ?: l.notes,
+                            )
+                        } else l
+                    }
+                )
+                "weighbridgeTickets" -> erp.copy(
+                    weighbridgeTickets = erp.weighbridgeTickets.map { t ->
+                        if (t.id == key || t.ticketNumber == key) {
+                            val gross = data["grossWeightKg"]?.toDoubleOrNull() ?: t.grossWeightKg
+                            val tare = data["tareWeightKg"]?.toDoubleOrNull() ?: t.tareWeightKg
+                            val net = (gross - tare).coerceAtLeast(1.0)
+                            val st = data["status"]?.let { s -> TicketStatus.entries.firstOrNull { it.name == s } } ?: t.status
+                            t.copy(
+                                truckPlate = data["truckPlate"] ?: t.truckPlate,
+                                driverName = data["driverName"] ?: t.driverName,
+                                driverTazkira = data["driverTazkira"] ?: t.driverTazkira,
+                                counterpartyName = data["counterpartyName"] ?: t.counterpartyName,
+                                grossWeightKg = gross,
+                                tareWeightKg = tare,
+                                netWeightKg = net,
+                                unitPriceAfnPerMt = data["unitPriceAfnPerMt"]?.toDoubleOrNull() ?: t.unitPriceAfnPerMt,
+                                status = st,
+                            )
+                        } else t
+                    }
+                )
+                "warehouses" -> erp.copy(
+                    warehouses = erp.warehouses.map { w ->
+                        if (w.code == key || w.id == key) {
+                            w.copy(
+                                nameEn = data["nameEn"] ?: w.nameEn,
+                                nameFa = data["nameFa"] ?: w.nameFa,
+                                namePs = data["namePs"] ?: w.namePs,
+                                locationType = data["locationType"] ?: w.locationType,
+                                capacityMt = data["capacityMt"]?.toDoubleOrNull() ?: w.capacityMt,
+                            )
+                        } else w
+                    }
+                )
+                "warehouseStock" -> erp.copy(
+                    warehouseStock = erp.warehouseStock.map { s ->
+                        if ("${s.warehouseCode}::${s.saltGrade.name}" == key) {
+                            s.copy(quantityMt = data["quantityMt"]?.toDoubleOrNull() ?: s.quantityMt)
+                        } else s
+                    }
+                )
+                "processingBatches" -> erp.copy(
+                    processingBatches = erp.processingBatches.map { b ->
+                        if (b.id == key || b.batchCode == key) {
+                            val intake = data["intakeTonnageMt"]?.toDoubleOrNull() ?: b.intakeTonnageMt
+                            val output = data["outputTonnageMt"]?.toDoubleOrNull() ?: b.outputTonnageMt
+                            b.copy(
+                                warehouseCode = data["warehouseCode"] ?: b.warehouseCode,
+                                intakeTonnageMt = intake,
+                                outputTonnageMt = output,
+                                shrinkageMt = (intake - output).coerceAtLeast(0.0),
+                                iodinePpm = data["iodinePpm"]?.toDoubleOrNull() ?: b.iodinePpm,
+                                moistureAfterPct = data["moistureAfterPct"]?.toDoubleOrNull() ?: b.moistureAfterPct,
+                                supervisorName = data["supervisorName"] ?: b.supervisorName,
+                            )
+                        } else b
+                    }
+                )
+                "inventoryTransfers" -> erp.copy(
+                    inventoryTransfers = erp.inventoryTransfers.map { t ->
+                        if (t.id == key || t.transferCode == key) {
+                            t.copy(
+                                fromWarehouseCode = data["fromWarehouseCode"] ?: t.fromWarehouseCode,
+                                toWarehouseCode = data["toWarehouseCode"] ?: t.toWarehouseCode,
+                                quantityMt = data["quantityMt"]?.toDoubleOrNull() ?: t.quantityMt,
+                                reason = data["reason"] ?: t.reason,
+                            )
+                        } else t
+                    }
+                )
+                "customers" -> erp.copy(
+                    customers = erp.customers.map { c ->
+                        if (c.code == key || c.id == key) {
+                            c.copy(
+                                companyName = data["companyName"] ?: c.companyName,
+                                customerType = data["customerType"] ?: c.customerType,
+                                phone = data["phone"] ?: c.phone,
+                                creditLimitAfn = data["creditLimitAfn"]?.toDoubleOrNull() ?: c.creditLimitAfn,
+                                outstandingAfn = data["outstandingAfn"]?.toDoubleOrNull() ?: c.outstandingAfn,
+                            )
+                        } else c
+                    }
+                )
+                "contracts" -> erp.copy(
+                    contracts = erp.contracts.map { c ->
+                        if (c.contractCode == key || c.id == key) {
+                            c.copy(
+                                customerName = data["customerName"] ?: c.customerName,
+                                contractedMt = data["contractedMt"]?.toDoubleOrNull() ?: c.contractedMt,
+                                deliveredMt = data["deliveredMt"]?.toDoubleOrNull() ?: c.deliveredMt,
+                                tierPriceAfnPerMt = data["tierPriceAfnPerMt"]?.toDoubleOrNull() ?: c.tierPriceAfnPerMt,
+                                validUntil = data["validUntil"] ?: c.validUntil,
+                                status = data["status"] ?: c.status,
+                            )
+                        } else c
+                    }
+                )
+                "invoices" -> erp.copy(
+                    invoices = erp.invoices.map { i ->
+                        if (i.invoiceNumber == key || i.id == key) {
+                            i.copy(
+                                customerName = data["customerName"] ?: i.customerName,
+                                ticketNumber = data["ticketNumber"] ?: i.ticketNumber,
+                                quantityMt = data["quantityMt"]?.toDoubleOrNull() ?: i.quantityMt,
+                                totalAfn = data["totalAfn"]?.toDoubleOrNull() ?: i.totalAfn,
+                                paidAfn = data["paidAfn"]?.toDoubleOrNull() ?: i.paidAfn,
+                                status = data["status"] ?: i.status,
+                            )
+                        } else i
+                    }
+                )
+                "financialLedger" -> erp.copy(
+                    financialLedger = erp.financialLedger.map { f ->
+                        if (f.id == key || f.clientSyncId == key) {
+                            val amt = data["amount"]?.toDoubleOrNull() ?: f.amount
+                            val equiv = if (f.currency == CurrencyCode.USD) amt * f.lockedUsdToAfn else amt
+                            f.copy(
+                                entryType = data["entryType"] ?: f.entryType,
+                                counterparty = data["counterparty"] ?: f.counterparty,
+                                amount = amt,
+                                amountAfnEquiv = equiv,
+                                method = data["method"] ?: f.method,
+                                hawalaSarafName = data["hawalaSarafName"] ?: f.hawalaSarafName,
+                                hawalaCode = data["hawalaCode"] ?: f.hawalaCode,
+                            )
+                        } else f
+                    }
+                )
+                "mompRoyalties" -> erp.copy(
+                    mompRoyalties = erp.mompRoyalties.map { r ->
+                        if (r.id == key || r.periodLabel == key) {
+                            r.copy(
+                                extractedMt = data["extractedMt"]?.toDoubleOrNull() ?: r.extractedMt,
+                                exportedMt = data["exportedMt"]?.toDoubleOrNull() ?: r.exportedMt,
+                                royaltyRateAfnPerMt = data["royaltyRateAfnPerMt"]?.toDoubleOrNull() ?: r.royaltyRateAfnPerMt,
+                                totalRoyaltyAfn = data["totalRoyaltyAfn"]?.toDoubleOrNull() ?: r.totalRoyaltyAfn,
+                                customsBorderRef = data["customsBorderRef"] ?: r.customsBorderRef,
+                                status = data["status"] ?: r.status,
+                            )
+                        } else r
+                    }
+                )
+                "mineExpenses" -> erp.copy(
+                    mineExpenses = erp.mineExpenses.map { e ->
+                        if (e.expenseCode == key) {
+                            e.copy(
+                                category = data["category"] ?: e.category,
+                                description = data["description"] ?: e.description,
+                                payee = data["payee"] ?: e.payee,
+                                amountAfn = data["amountAfn"]?.toDoubleOrNull() ?: e.amountAfn,
+                                paymentAccountCode = data["paymentAccountCode"] ?: e.paymentAccountCode,
+                                receiptRef = data["receiptRef"] ?: e.receiptRef,
+                            )
+                        } else e
+                    }
+                )
+                "glAccounts" -> erp.copy(
+                    glAccounts = erp.glAccounts.map { a ->
+                        if (a.code == key) {
+                            a.copy(
+                                name = data["name"] ?: a.name,
+                                accountType = data["accountType"] ?: a.accountType,
+                            )
+                        } else a
+                    }
+                )
+                "journals" -> erp.copy(
+                    journals = erp.journals.map { j ->
+                        if (j.entryNumber == key) {
+                            j.copy(
+                                memo = data["memo"] ?: j.memo,
+                                debitAccountCode = data["debitAccountCode"] ?: j.debitAccountCode,
+                                creditAccountCode = data["creditAccountCode"] ?: j.creditAccountCode,
+                                amountAfn = data["amountAfn"]?.toDoubleOrNull() ?: j.amountAfn,
+                            )
+                        } else j
+                    }
+                )
+                "supplierBills" -> erp.copy(
+                    supplierBills = erp.supplierBills.map { b ->
+                        if (b.billNumber == key) {
+                            b.copy(
+                                supplierName = data["supplierName"] ?: b.supplierName,
+                                category = data["category"] ?: b.category,
+                                amountAfn = data["amountAfn"]?.toDoubleOrNull() ?: b.amountAfn,
+                                dueDate = data["dueDate"] ?: b.dueDate,
+                                status = data["status"] ?: b.status,
+                                paymentRef = data["paymentRef"] ?: b.paymentRef,
+                            )
+                        } else b
+                    }
+                )
+                "qcLabTests" -> erp.copy(
+                    qcLabTests = erp.qcLabTests.map { q ->
+                        if (q.testCode == key) {
+                            q.copy(
+                                batchCode = data["batchCode"] ?: q.batchCode,
+                                saltGrade = data["saltGrade"] ?: q.saltGrade,
+                                naClPurityPct = data["naClPurityPct"]?.toDoubleOrNull() ?: q.naClPurityPct,
+                                moisturePct = data["moisturePct"]?.toDoubleOrNull() ?: q.moisturePct,
+                                iodinePpm = data["iodinePpm"]?.toDoubleOrNull() ?: q.iodinePpm,
+                                insolublePct = data["insolublePct"]?.toDoubleOrNull() ?: q.insolublePct,
+                                status = data["status"] ?: q.status,
+                            )
+                        } else q
+                    }
+                )
+                "exportShipments" -> erp.copy(
+                    exportShipments = erp.exportShipments.map { s ->
+                        if (s.shipmentCode == key) {
+                            s.copy(
+                                customsDeclNo = data["customsDeclNo"] ?: s.customsDeclNo,
+                                borderPost = data["borderPost"] ?: s.borderPost,
+                                buyerName = data["buyerName"] ?: s.buyerName,
+                                truckPlate = data["truckPlate"] ?: s.truckPlate,
+                                tonnageMt = data["tonnageMt"]?.toDoubleOrNull() ?: s.tonnageMt,
+                                freightAfn = data["freightAfn"]?.toDoubleOrNull() ?: s.freightAfn,
+                                status = data["status"] ?: s.status,
+                            )
+                        } else s
+                    }
+                )
+                "consumables" -> erp.copy(
+                    consumables = erp.consumables.map { c ->
+                        if (c.skuCode == key) {
+                            c.copy(
+                                itemName = data["itemName"] ?: c.itemName,
+                                category = data["category"] ?: c.category,
+                                unit = data["unit"] ?: c.unit,
+                                stockQty = data["stockQty"]?.toDoubleOrNull() ?: c.stockQty,
+                                reorderLevel = data["reorderLevel"]?.toDoubleOrNull() ?: c.reorderLevel,
+                                unitCostAfn = data["unitCostAfn"]?.toDoubleOrNull() ?: c.unitCostAfn,
+                            )
+                        } else c
+                    }
+                )
+                "governmentObligations" -> erp.copy(
+                    governmentObligations = erp.governmentObligations.map { o ->
+                        if (o.obligationCode == key) {
+                            o.copy(
+                                title = data["title"] ?: o.title,
+                                obligationType = data["obligationType"] ?: o.obligationType,
+                                category = data["category"] ?: o.category,
+                                ministryOrAgency = data["ministryOrAgency"] ?: o.ministryOrAgency,
+                                budgetOrDueAfn = data["budgetOrDueAfn"]?.toDoubleOrNull() ?: o.budgetOrDueAfn,
+                                paidOrSpentAfn = data["paidOrSpentAfn"]?.toDoubleOrNull() ?: o.paidOrSpentAfn,
+                                dueDate = data["dueDate"] ?: o.dueDate,
+                                status = data["status"] ?: o.status,
+                                referenceDoc = data["referenceDoc"] ?: o.referenceDoc,
+                            )
+                        } else o
+                    }
+                )
+                "payrollRecords" -> erp.copy(
+                    payrollRecords = erp.payrollRecords.map { p ->
+                        if (p.employeeCode == key || p.id == key) {
+                            val days = data["daysWorked"]?.toIntOrNull() ?: p.daysWorked
+                            val wage = data["dailyWageAfn"]?.toDoubleOrNull() ?: p.dailyWageAfn
+                            val bonus = data["tonBonusAfn"]?.toDoubleOrNull() ?: p.tonBonusAfn
+                            val adv = data["advancesDeductionAfn"]?.toDoubleOrNull() ?: p.advancesDeductionAfn
+                            val status = data["salaryStatus"] ?: p.salaryStatus
+                            val net = if (status == "PAID") 0.0 else (days * wage + bonus + p.overtimeAfn - adv).coerceAtLeast(0.0)
+                            p.copy(
+                                fullName = data["fullName"] ?: p.fullName,
+                                tazkiraNo = data["tazkiraNo"] ?: p.tazkiraNo,
+                                roleTitle = data["roleTitle"] ?: p.roleTitle,
+                                daysWorked = days,
+                                dailyWageAfn = wage,
+                                tonBonusAfn = bonus,
+                                advancesDeductionAfn = adv,
+                                salaryStatus = status,
+                                netPayableAfn = net,
+                            )
+                        } else p
+                    }
+                )
+                "attendanceRecords" -> erp.copy(
+                    attendanceRecords = erp.attendanceRecords.map { a ->
+                        if (a.id == key || a.clientSyncId == key) {
+                            a.copy(
+                                employeeCode = data["employeeCode"] ?: a.employeeCode,
+                                fullName = data["fullName"] ?: a.fullName,
+                                shiftCode = data["shiftCode"] ?: a.shiftCode,
+                                status = data["status"] ?: a.status,
+                            )
+                        } else a
+                    }
+                )
+                "ppeIssuances" -> erp.copy(
+                    ppeIssuances = erp.ppeIssuances.map { p ->
+                        if (p.id == key) {
+                            p.copy(
+                                employeeCode = data["employeeCode"] ?: p.employeeCode,
+                                fullName = data["fullName"] ?: p.fullName,
+                                items = data["items"] ?: p.items,
+                                issuedDate = data["issuedDate"] ?: p.issuedDate,
+                                inspector = data["inspector"] ?: p.inspector,
+                            )
+                        } else p
+                    }
+                )
+                "hseIncidents" -> erp.copy(
+                    hseIncidents = erp.hseIncidents.map { h ->
+                        if (h.id == key || h.clientSyncId == key) {
+                            h.copy(
+                                zoneCode = data["zoneCode"] ?: h.zoneCode,
+                                incidentType = data["incidentType"] ?: h.incidentType,
+                                severity = data["severity"] ?: h.severity,
+                                description = data["description"] ?: h.description,
+                                ppeCompliant = data["ppeCompliant"]?.toBooleanStrictOrNull() ?: h.ppeCompliant,
+                                reportedBy = data["reportedBy"] ?: h.reportedBy,
+                            )
+                        } else h
+                    }
+                )
+                "operators" -> erp.copy(
+                    operators = erp.operators.map { op ->
+                        if (op.email.equals(key, ignoreCase = true)) {
+                            val roleEnum = data["role"]?.let { r -> UserRole.entries.firstOrNull { it.name == r } } ?: op.role
+                            op.copy(
+                                fullName = data["fullName"] ?: op.fullName,
+                                phone = data["phone"] ?: op.phone,
+                                role = roleEnum,
+                                isActive = data["isActive"]?.toBooleanStrictOrNull() ?: op.isActive,
+                            )
+                        } else op
+                    }
+                )
+                "auditLogs" -> erp.copy(
+                    auditLogs = erp.auditLogs.map { a ->
+                        if (a.id == key) {
+                            a.copy(
+                                tableName = data["tableName"] ?: a.tableName,
+                                recordRef = data["recordRef"] ?: a.recordRef,
+                                action = data["action"] ?: a.action,
+                                summary = data["summary"] ?: a.summary,
+                                actorName = data["actorName"] ?: a.actorName,
+                            )
+                        } else a
+                    }
+                )
+                else -> erp
+            }
+        }
+        showMessage("Updated $key")
+    }
+
+    fun adminDeleteRecord(entity: String, key: String) {
+        if (_uiState.value.session?.role != UserRole.MINE_OWNER) {
+            showMessage("Only the Mine Owner (Admin) can delete records")
+            return
+        }
+        val syncId = UUID.randomUUID().toString()
+        val payload = AdminRecordMutationRequest(
+            action = "delete",
+            entity = entity,
+            key = key,
+        )
+        mutateState(
+            auditTable = entity,
+            auditRef = key,
+            auditAction = "ADMIN_DELETE",
+            auditSummary = "Admin deleted $entity record ($key)",
+            pendingSyncId = syncId,
+            pendingType = "ADMIN_RECORD_MUTATION",
+            pendingPayload = payload,
+        ) { erp ->
+            when (entity) {
+                "zones" -> erp.copy(zones = erp.zones.filterNot { it.code == key || it.id == key })
+                "fleetAssets" -> erp.copy(fleetAssets = erp.fleetAssets.filterNot { it.id == key || it.assetCode == key })
+                "extractionLogs" -> erp.copy(extractionLogs = erp.extractionLogs.filterNot { it.id == key || it.clientSyncId == key })
+                "weighbridgeTickets" -> erp.copy(weighbridgeTickets = erp.weighbridgeTickets.filterNot { it.id == key || it.ticketNumber == key })
+                "warehouses" -> erp.copy(warehouses = erp.warehouses.filterNot { it.code == key || it.id == key })
+                "warehouseStock" -> erp.copy(warehouseStock = erp.warehouseStock.filterNot { "${it.warehouseCode}::${it.saltGrade.name}" == key })
+                "processingBatches" -> erp.copy(processingBatches = erp.processingBatches.filterNot { it.id == key || it.batchCode == key })
+                "inventoryTransfers" -> erp.copy(inventoryTransfers = erp.inventoryTransfers.filterNot { it.id == key || it.transferCode == key })
+                "customers" -> erp.copy(customers = erp.customers.filterNot { it.code == key || it.id == key })
+                "contracts" -> erp.copy(contracts = erp.contracts.filterNot { it.contractCode == key || it.id == key })
+                "invoices" -> erp.copy(invoices = erp.invoices.filterNot { it.invoiceNumber == key || it.id == key })
+                "financialLedger" -> erp.copy(financialLedger = erp.financialLedger.filterNot { it.id == key || it.clientSyncId == key })
+                "mompRoyalties" -> erp.copy(mompRoyalties = erp.mompRoyalties.filterNot { it.id == key || it.periodLabel == key })
+                "mineExpenses" -> erp.copy(mineExpenses = erp.mineExpenses.filterNot { it.expenseCode == key })
+                "glAccounts" -> erp.copy(glAccounts = erp.glAccounts.filterNot { it.code == key })
+                "journals" -> erp.copy(journals = erp.journals.filterNot { it.entryNumber == key })
+                "supplierBills" -> erp.copy(supplierBills = erp.supplierBills.filterNot { it.billNumber == key })
+                "qcLabTests" -> erp.copy(qcLabTests = erp.qcLabTests.filterNot { it.testCode == key })
+                "exportShipments" -> erp.copy(exportShipments = erp.exportShipments.filterNot { it.shipmentCode == key })
+                "consumables" -> erp.copy(consumables = erp.consumables.filterNot { it.skuCode == key })
+                "governmentObligations" -> erp.copy(governmentObligations = erp.governmentObligations.filterNot { it.obligationCode == key })
+                "payrollRecords" -> erp.copy(payrollRecords = erp.payrollRecords.filterNot { it.employeeCode == key || it.id == key })
+                "attendanceRecords" -> erp.copy(attendanceRecords = erp.attendanceRecords.filterNot { it.id == key || it.clientSyncId == key })
+                "ppeIssuances" -> erp.copy(ppeIssuances = erp.ppeIssuances.filterNot { it.id == key })
+                "hseIncidents" -> erp.copy(hseIncidents = erp.hseIncidents.filterNot { it.id == key || it.clientSyncId == key })
+                "operators" -> erp.copy(operators = erp.operators.filterNot { it.email.equals(key, ignoreCase = true) })
+                "auditLogs" -> erp.copy(auditLogs = erp.auditLogs.filterNot { it.id == key })
+                else -> erp
+            }
+        }
+        showMessage("Deleted $key")
     }
 
     // ─── Internal Atomic State Mutator + Room Persistence ─────────────

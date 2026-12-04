@@ -59,6 +59,7 @@ fun MoreHubScreen(
     ).filter { Rbac.canAccessModule(role, it.module) && (query.isBlank() || it.title.contains(query, true)) }
 
     val adminItems = listOf(
+        HubTileItem(ErpModule.ADMIN_DATA, "Admin Master Data", "27 collections", Icons.Rounded.Storage),
         HubTileItem(ErpModule.HR_HSE, s.modHrHse, "${erp.payrollRecords.size} staff", Icons.Rounded.HealthAndSafety),
         HubTileItem(ErpModule.REPORTS, s.modReports, "CSV & Summary", Icons.Rounded.Assessment),
         HubTileItem(ErpModule.AUDIT, s.modAudit, "${erp.auditLogs.size} logs", Icons.Rounded.History),

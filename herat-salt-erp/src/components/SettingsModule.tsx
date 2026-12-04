@@ -9,7 +9,7 @@ import type { Phase2Dict } from "@/lib/i18n-phase2";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { UI_TEXT } from "@/lib/ui-text";
 import { EASY_UX } from "@/lib/easy-ux";
-import { Database, Download, FileSpreadsheet, Lock, Plus, Trash2 } from "lucide-react";
+import { Database, Download, FileSpreadsheet, Lock, Plus, Trash2, Upload } from "lucide-react";
 import { ZoneFormModal } from "@/components/ZoneFormModal";
 import { useAdminCrud } from "@/components/AdminCrudContext";
 import {
@@ -44,6 +44,7 @@ interface SettingsModuleProps {
   saveSettings: (body: Record<string, unknown>) => Promise<string | null>;
   onChanged: () => Promise<void>;
   onDownloadBackup?: () => void;
+  onRestoreBackup?: (payload: Record<string, unknown>) => Promise<void>;
   onExportExcel?: () => void;
   dataRevision?: number;
 }
@@ -57,7 +58,7 @@ const ROLES: UserRole[] = [
   "HSE_COMPLIANCE_OFFICER",
 ];
 
-export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged, onDownloadBackup, onExportExcel, dataRevision = 0 }: SettingsModuleProps) {
+export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged, onDownloadBackup, onRestoreBackup, onExportExcel, dataRevision = 0 }: SettingsModuleProps) {
   const labels = t2.settings;
   const ux = EASY_UX[lang];
   const admin = useAdminCrud();
@@ -193,7 +194,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
           </button>
         </section>
       )}
-      {(onDownloadBackup || onExportExcel) && (
+      {(onDownloadBackup || onRestoreBackup || onExportExcel) && (
         <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-xl">
             <h3 className="section-heading flex items-center gap-2">
@@ -210,6 +211,60 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
                 <FileSpreadsheet className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
                 {ux.forms.backupExcelBtn}
               </button>
+            )}
+            {onRestoreBackup && (
+              <label className="btn text-xs cursor-pointer">
+                <Upload className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                {lang === "fa"
+                  ? "بازیابی نسخه پشتیبان JSON"
+                  : lang === "ps"
+                    ? "د JSON بیک اپ بیرته راوستل"
+                    : "Restore JSON Backup"}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={async (event) => {
+                    const inputEl = event.currentTarget;
+                    const file = inputEl.files?.[0];
+                    inputEl.value = "";
+                    if (!file) return;
+                    setBusy(true);
+                    setError(null);
+                    setMessage(null);
+                    try {
+                      const rawText = await file.text();
+                      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+                      await onRestoreBackup(parsed);
+                      const data = await loadSettings();
+                      setSnapshot(data);
+                      setCompany(data.appSettings);
+                      setUsdToAfn(data.usdToAfn);
+                      setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
+                      setMessage(
+                        lang === "fa"
+                          ? "نسخه پشتیبان با موفقیت بازیابی شد."
+                          : lang === "ps"
+                            ? "بیک اپ په بریالیتوب سره بیرته راوستل شو."
+                            : "Database backup restored successfully."
+                      );
+                    } catch (err) {
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : lang === "fa"
+                            ? "بازیابی فایل پشتیبان ناموفق بود."
+                            : lang === "ps"
+                              ? "د بیک اپ فایل بیرته راوستل ناکام شول."
+                              : "Failed to restore backup file."
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </label>
             )}
             {onDownloadBackup && (
               <button

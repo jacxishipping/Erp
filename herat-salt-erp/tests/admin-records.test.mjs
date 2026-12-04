@@ -201,6 +201,7 @@ function loadAdminModules(state) {
   return {
     schema: sources.load("lib/admin-schema.ts"),
     records: sources.load("lib/admin-records.ts"),
+    backup: sources.load("lib/backup-restore.ts"),
     getPersistedCount: () => persistedCount,
   };
 }
@@ -343,4 +344,74 @@ test("Mine Owner cannot self-delete own operator account but can delete other op
   await records.deleteAdminRecord(OWNER, "operators", "clerk@heratsalt.af");
   assert.equal(state.operators.length, 1);
   assert.equal(state.operators[0].email, "owner@heratsalt.af");
+});
+
+test("JSON backup restore enforces RBAC, validates structure, restores collections, and preserves Mine Owner operator", async () => {
+  const state = makeFixtureState();
+  const { backup, getPersistedCount } = loadAdminModules(state);
+
+  await assert.rejects(
+    backup.restoreErpBackup(CLERK, { zones: [] }),
+    /Mine Owner/
+  );
+
+  await assert.rejects(
+    backup.restoreErpBackup(OWNER, { invalidField: "noop" }),
+    /recognizable ERP data collections/
+  );
+
+  await assert.rejects(
+    backup.restoreErpBackup(OWNER, { zones: "not-an-array" }),
+    /'zones' must be an array/
+  );
+
+  const res = await backup.restoreErpBackup(OWNER, {
+    usdToAfn: 74.25,
+    zones: [
+      {
+        id: "zone-khs",
+        code: "KHS-PAN-01",
+        region: "Kuhsan",
+        nameEn: "Kuhsan Solar Pan",
+        nameFa: "حوض کوهسان",
+        namePs: "د کوهسان حوض",
+        zoneType: "BRINE_PAN",
+        gpsCoords: "34.65, 61.19",
+        estimatedReservesMt: 200000,
+        dailyTargetMt: 100,
+        todayExtractedMt: 85,
+        isActive: true,
+      },
+    ],
+    tickets: [
+      {
+        id: "tkt-restored",
+        ticketNumber: "KNT-2026-9999",
+        truckPlate: "HRT-9999",
+        grossWeightKg: 30000,
+        tareWeightKg: 10000,
+        netWeightKg: 20000,
+      },
+    ],
+    operators: [
+      {
+        email: "finance@heratsalt.af",
+        fullName: "Finance Officer",
+        role: "FINANCE_OFFICER",
+        isActive: true,
+        phone: "0790000009",
+      },
+    ],
+  });
+
+  assert.equal(res.restoredCollections, 2);
+  assert.equal(res.totalRecords, 2);
+  assert.equal(state.usdToAfn, 74.25);
+  assert.equal(state.zones.length, 1);
+  assert.equal(state.zones[0].code, "KHS-PAN-01");
+  assert.equal(state.weighbridgeTickets.length, 1);
+  assert.equal(state.weighbridgeTickets[0].ticketNumber, "KNT-2026-9999");
+  assert.ok(state.operators.some((op) => op.email === "owner@heratsalt.af" && op.role === "MINE_OWNER"));
+  assert.ok(state.auditLogs.some((log) => log.action === "ADMIN_RESTORE_BACKUP"));
+  assert.ok(getPersistedCount() >= 1);
 });

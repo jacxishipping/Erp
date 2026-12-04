@@ -82,6 +82,7 @@ enum class ErpModule(val id: String) {
     SETTINGS("settings"),
     HR_HSE("hr_hse"),
     AUDIT("audit"),
+    ADMIN_DATA("admin_data"),
 }
 
 data class OperatorSession(

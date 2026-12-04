@@ -47,24 +47,27 @@ import af.heratsalt.erp.ui.theme.LocalMineColors
 import af.heratsalt.erp.ui.theme.MonoDataStyle
 import af.heratsalt.erp.ui.theme.MonoMetaStyle
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import af.heratsalt.erp.R
+
 @Composable
 fun BrandMonogram(sizeDp: Int = 34) {
     val c = LocalMineColors.current
-    val shape = RoundedCornerShape((sizeDp * 0.28f).dp)
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(shape)
-            .background(c.accent)
-            .border(1.dp, c.accentHover.copy(alpha = 0.6f), shape),
+            .clip(CircleShape)
+            .background(Color.White)
+            .border(1.dp, c.accent.copy(alpha = 0.5f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "HS",
-            color = c.accentOn,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (sizeDp * 0.40f).sp,
-            letterSpacing = (-0.4).sp,
+        Image(
+            painter = painterResource(id = R.drawable.brand_logo),
+            contentDescription = "Herat Salt Mine ERP",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

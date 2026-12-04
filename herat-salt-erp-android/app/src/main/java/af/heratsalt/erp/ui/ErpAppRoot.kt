@@ -258,6 +258,12 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                                 state = state,
                                 onBack = { detailModule = null },
                             )
+                            ErpModule.ADMIN_DATA -> AdminDataManagerScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAdminUpdate = viewModel::adminUpdateRecord,
+                                onAdminDelete = viewModel::adminDeleteRecord,
+                            )
                             ErpModule.SETTINGS -> SettingsScreen(
                                 state = state,
                                 onBack = { detailModule = null },
@@ -279,6 +285,7 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                                     detailModule = null
                                     viewModel.signOut()
                                 },
+                                onOpenAdminDataManager = { detailModule = ErpModule.ADMIN_DATA },
                             )
                             else -> detailModule = null
                         }

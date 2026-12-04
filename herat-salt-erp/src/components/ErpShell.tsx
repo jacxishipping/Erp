@@ -579,6 +579,25 @@ export function ErpShell() {
     showToast(ux.forms.backupSuccess);
   }
 
+  const handleRestoreJsonBackup = useCallback(async (payload: Record<string, unknown>) => {
+    const res = await fetch("/api/v1/admin/backup", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await responsePayload(res, "Failed to restore backup");
+    await loadErpState();
+    setDataRevision((n) => n + 1);
+    const total = typeof data.totalRecords === "number" ? data.totalRecords : 0;
+    showToast(
+      lang === "fa"
+        ? `نسخه پشتیبان بازیابی شد (${total} ریکارد).`
+        : lang === "ps"
+          ? `بیک اپ بیرته راوستل شو (${total} ریکارډونه).`
+          : `Backup restored (${total} records).`
+    );
+  }, [authHeaders, loadErpState, showToast, lang]);
+
   async function runOperation(action: string, body: Record<string, unknown>) {
     const res = await fetch("/api/v1/operations", { method: "POST", headers: authHeaders(), body: JSON.stringify({ action, ...body }) });
     const data = await responsePayload(res, t.shell.feedback.saveFailed);
@@ -1189,7 +1208,7 @@ export function ErpShell() {
             <ProcessingInventoryModule t={t} t2={t2} lang={lang} role={role} warehouses={warehouses} warehouseStock={warehouseStock} tickets={tickets} inventoryTransfers={inventoryTransfers} processingBatches={processingBatches} onCreateBatch={handleCreateBatch} onCreateTransfer={handleCreateTransfer} />
           )}
           {role && activeTab === "settings" && (
-            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onExportExcel={handleExportWorkbook} dataRevision={dataRevision} />
+            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onRestoreBackup={handleRestoreJsonBackup} onExportExcel={handleExportWorkbook} dataRevision={dataRevision} />
           )}
           {role && activeTab === "reports" && (
             <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />

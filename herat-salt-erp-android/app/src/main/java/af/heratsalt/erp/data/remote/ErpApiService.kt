@@ -86,6 +86,13 @@ data class DeleteZoneSettingsResponse(
     @SerializedName("error") val error: String? = null,
 )
 
+data class AdminRecordMutationRequest(
+    val action: String, // "update" | "delete"
+    val entity: String,
+    val key: String,
+    val data: Map<String, @JvmSuppressWildcards Any?>? = null,
+)
+
 interface ErpApiService {
     @POST("api/v1/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
@@ -119,6 +126,9 @@ interface ErpApiService {
 
     @POST("api/v1/settings")
     suspend fun deleteZoneSettings(@Body request: DeleteZoneSettingsRequest): Response<DeleteZoneSettingsResponse>
+
+    @POST("api/v1/admin/records")
+    suspend fun mutateAdminRecord(@Body request: AdminRecordMutationRequest): Response<Map<String, @JvmSuppressWildcards Any?>>
 
     @GET("api/v1/health")
     suspend fun health(): Response<Map<String, Any>>

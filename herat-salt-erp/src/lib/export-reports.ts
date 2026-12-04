@@ -401,6 +401,13 @@ export function formatShiftSummaryText(
   ].join("\n");
 }
 
+function getLogoUrl(): string {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}/logo.png`;
+  }
+  return "/logo.png";
+}
+
 function wrapPrintableDocument(params: {
   title: string;
   subtitle: string;
@@ -409,6 +416,7 @@ function wrapPrintableDocument(params: {
 }): string {
   const isRtl = params.lang === "fa" || params.lang === "ps";
   const dir = isRtl ? "rtl" : "ltr";
+  const logoUrl = getLogoUrl();
   const printLabel =
     params.lang === "fa"
       ? "چاپ / ذخیره PDF"
@@ -425,7 +433,9 @@ function wrapPrintableDocument(params: {
     body { font-family: system-ui, Tahoma, Arial, sans-serif; max-width: 780px; margin: 0 auto; padding: 24px; color: #16181c; background: #fff; line-height: 1.55; font-size: 13px; }
     .toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
     .print-btn { background: #1c1917; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
-    .hdr { border-bottom: 2px solid #b45309; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .hdr { border-bottom: 2px solid #b45309; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .hdr-brand { display: flex; align-items: center; gap: 12px; }
+    .hdr-logo { width: 48px; height: 48px; border-radius: 9999px; object-fit: contain; border: 1.5px solid #d4a84b; background: #fff; flex-shrink: 0; }
     .brand { font-size: 18px; font-weight: 800; color: #1c1917; }
     .sub { font-size: 12px; color: #57534e; margin-top: 2px; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
@@ -443,9 +453,12 @@ function wrapPrintableDocument(params: {
 <body>
   <div class="toolbar"><button class="print-btn" onclick="window.print()">${escapeHtml(printLabel)}</button></div>
   <div class="hdr">
-    <div>
-      <div class="brand">${escapeHtml(params.title)}</div>
-      <div class="sub">${escapeHtml(params.subtitle)}</div>
+    <div class="hdr-brand">
+      <img src="${escapeHtml(logoUrl)}" alt="Herat Salt Mine ERP" class="hdr-logo" onerror="this.style.display='none'" />
+      <div>
+        <div class="brand">${escapeHtml(params.title)}</div>
+        <div class="sub">${escapeHtml(params.subtitle)}</div>
+      </div>
     </div>
     <div class="sub mono">${escapeHtml(new Date().toLocaleString())}</div>
   </div>
@@ -624,6 +637,7 @@ export function printThermalWaybillPdf(
 ) {
   const isRtl = lang === "fa" || lang === "ps";
   const dir = isRtl ? "rtl" : "ltr";
+  const logoUrl = getLogoUrl();
   const title =
     lang === "fa"
       ? "بارنامه رسمی معدن نمک هرات (کانته)"
@@ -642,6 +656,7 @@ export function printThermalWaybillPdf(
     .toolbar { text-align: center; margin-bottom: 8px; }
     .toolbar button { background: #111; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
     .hdr { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px; }
+    .hdr-logo { width: 42px; height: 42px; border-radius: 9999px; object-fit: contain; margin: 0 auto 4px; display: block; border: 1px solid #d4a84b; }
     .row { display: flex; justify-content: space-between; border-bottom: 1px dotted #ccc; padding: 2px 0; }
     .mono { font-family: monospace; font-weight: 700; }
     .net { text-align: center; border: 1.5px solid #000; padding: 6px; margin: 8px 0; font-size: 14px; font-weight: 700; }
@@ -652,6 +667,7 @@ export function printThermalWaybillPdf(
 <body>
   <div class="toolbar"><button onclick="window.print()">Print / Save PDF</button></div>
   <div class="hdr">
+    <img src="${escapeHtml(logoUrl)}" alt="Herat Salt Mine ERP" class="hdr-logo" onerror="this.style.display='none'" />
     <div style="font-weight:700;font-size:13px">${title}</div>
     <div class="mono">${escapeHtml(ticket.ticketNumber)} | ${escapeHtml(ticket.scaleDeviceId)}</div>
     <div>${escapeHtml(new Date(ticket.weighOutAt).toLocaleString())}</div>

@@ -145,6 +145,7 @@ class ErpRepository(context: Context) {
                 val ops = mutableListOf<PendingSyncEntity>()
                 val zoneUpserts = mutableListOf<PendingSyncEntity>()
                 val zoneDeletes = mutableListOf<PendingSyncEntity>()
+                val adminMutations = mutableListOf<PendingSyncEntity>()
 
                 for (item in pending) {
                     when (item.recordType) {
@@ -163,6 +164,7 @@ class ErpRepository(context: Context) {
                         "OPERATION" -> ops.add(item)
                         "ZONE_UPSERT" -> zoneUpserts.add(item)
                         "ZONE_DELETE" -> zoneDeletes.add(item)
+                        "ADMIN_RECORD_MUTATION" -> adminMutations.add(item)
                     }
                 }
 
@@ -206,6 +208,17 @@ class ErpRepository(context: Context) {
                     }.getOrNull() ?: continue
                     val dResp = api.deleteZoneSettings(req)
                     if (dResp.isSuccessful || dResp.code() == 404) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in adminMutations) {
+                    val req = runCatching {
+                        gson.fromJson(item.payloadJson, AdminRecordMutationRequest::class.java)
+                    }.getOrNull() ?: continue
+                    val mResp = api.mutateAdminRecord(req)
+                    if (mResp.isSuccessful || (req.action == "delete" && mResp.code() == 404)) {
                         dao.deletePending(item.clientSyncId)
                         syncedTotal += 1
                     }
