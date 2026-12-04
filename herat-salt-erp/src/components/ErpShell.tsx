@@ -105,6 +105,7 @@ import { applyTranslationOverrides, formatTranslationTemplate } from "@/lib/runt
 import { CORE_SIMPLE_TABS, EASY_UX } from "@/lib/easy-ux";
 import { AdminCrudContext } from "./AdminCrudContext";
 import { AdminDataManagerModal, AdminDeleteModal, AdminEditModal } from "./AdminRecordModal";
+import { BrandLogo } from "./BrandLogo";
 import { ADMIN_ENTITY_SPECS, getAdminRecordKey, type AdminEntity } from "@/lib/admin-schema";
 
 function subscribeOnlineStatus(onChange: () => void) {
@@ -889,7 +890,7 @@ export function ErpShell() {
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
         {/* Brand */}
         <div className="flex items-center gap-3 px-1 mb-4">
-          <div className="brand-mark">HS</div>
+          <BrandLogo size={40} alt={t.brandName} />
           <div className="min-w-0">
             <div className="font-semibold text-[14px] leading-tight truncate">{t.brandName}</div>
             <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>{t.brandSub}</div>
@@ -1008,6 +1009,7 @@ export function ErpShell() {
             <button type="button" className="btn btn-icon mobile-menu-button" aria-label={isNavOpen ? t.shell.closeNavigation : t.shell.openNavigation} onClick={() => setIsNavOpen((open) => !open)}>
               {isNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
+            <BrandLogo size={24} alt={t.brandName} />
             <span className="truncate" style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
             <span aria-hidden="true" style={{ color: "var(--text-muted)" }}>/</span>
             <span className="font-semibold truncate">{activeLabel}</span>
@@ -1109,7 +1111,7 @@ export function ErpShell() {
           {!role ? (
             <div className="surface p-8 sm:p-10 max-w-xl mx-auto my-8 anim-enter">
               <div className="flex items-start gap-4">
-                <div className="brand-mark mt-0.5">HS</div>
+                <BrandLogo size={56} alt={t.brandName} className="mt-0.5" />
                 <div className="space-y-1.5">
                   <h1 className="font-semibold text-base tracking-tight">{t.shell.signInToContinue}</h1>
                   <p className="text-[13px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>{t.shell.approvedOperatorAccount}</p>

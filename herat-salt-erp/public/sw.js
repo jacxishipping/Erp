@@ -1,5 +1,5 @@
-const CACHE_NAME = "herat-salt-erp-v2";
-const APP_SHELL = ["/", "/manifest.json"];
+const CACHE_NAME = "herat-salt-erp-v3";
+const APP_SHELL = ["/", "/manifest.json", "/logo.png", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

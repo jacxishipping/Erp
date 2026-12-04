@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, UserPlus, X } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LoaderCircle, UserPlus, X } from "lucide-react";
 import type { TranslationDict } from "@/lib/i18n";
 import { UserRole } from "@/types/erp";
+import { BrandLogo } from "./BrandLogo";
 
 type SupportedLang = "en" | "fa" | "ps";
 
@@ -193,17 +194,8 @@ export function LoginModal({
           className="flex items-center justify-between pb-3.5"
           style={{ borderBottom: "1px solid var(--border-hair)" }}
         >
-          <div className="flex items-center gap-2.5">
-            <span
-              className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-              style={{ background: "var(--accent-subtle)", color: "var(--accent)" }}
-            >
-              {mode === "setup" ? (
-                <UserPlus className="h-4 w-4" />
-              ) : (
-                <ShieldCheck className="h-4 w-4" />
-              )}
-            </span>
+          <div className="flex items-center gap-3">
+            <BrandLogo size={42} />
             <span id="login-dialog-title" className="text-[15px] font-semibold tracking-tight">
               {mode === "setup" ? setupText.title : text.title}
             </span>
