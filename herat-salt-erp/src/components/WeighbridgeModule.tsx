@@ -2,11 +2,25 @@
 
 import React, { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { AlertTriangle, Printer, QrCode, Scale, ShieldAlert, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Printer,
+  QrCode,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { DataTable } from "@/components/DataTable";
 import { Dialog } from "@/components/Dialog";
 import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, SaltGrade, TicketDirection, TicketStatus, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
+import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -14,17 +28,39 @@ import { printThermalWaybillPdf } from "@/lib/export-reports";
 import { calculateSaltPriceQuote } from "@/lib/pricing-engine";
 
 interface WeighbridgeModuleProps {
-  t: TranslationDict; lang?: LangCode; currency: CurrencyCode; usdToAfn: number; role: UserRole;
-  tickets: WeighbridgeTicket[]; customers?: CustomerAccount[]; zones?: MineZone[]; scaleDeviceId?: string;
+  t: TranslationDict;
+  lang?: LangCode;
+  currency: CurrencyCode;
+  usdToAfn: number;
+  role: UserRole;
+  tickets: WeighbridgeTicket[];
+  customers?: CustomerAccount[];
+  zones?: MineZone[];
+  scaleDeviceId?: string;
+  initialOpenForm?: boolean;
   onCreateTicket: (ticket: Omit<WeighbridgeTicket, "id" | "ticketNumber" | "netWeightKg" | "qrPayloadHash" | "syncedAt" | "syncState"> & { ticketNumber?: string }) => Promise<void>;
   onVoidAction: (ticketId: string, action: "REQUEST" | "APPROVE", reason: string) => Promise<void>;
 }
 
 export function WeighbridgeModule({
-  t, lang = "en", currency, usdToAfn, role, tickets, customers = [], zones = [], scaleDeviceId = "KANTA-GHR-01", onCreateTicket, onVoidAction,
+  t,
+  lang = "en",
+  currency,
+  usdToAfn,
+  role,
+  tickets,
+  customers = [],
+  zones = [],
+  scaleDeviceId = "KANTA-GHR-01",
+  initialOpenForm = false,
+  onCreateTicket,
+  onVoidAction,
 }: WeighbridgeModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
-  const [showForm, setShowForm] = useState(false);
+  const ux = EASY_UX[lang];
+  const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canCreateWeighbridge));
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [selectedWaybill, setSelectedWaybill] = useState<WeighbridgeTicket | null>(null);
   const [voidDraft, setVoidDraft] = useState<{ ticket: WeighbridgeTicket; reason: string } | null>(null);
   const [voidSubmitting, setVoidSubmitting] = useState(false);
@@ -85,6 +121,15 @@ export function WeighbridgeModule({
   const knownDrivers = uniqueValues(tickets.map((tk) => tk.driverName));
   const knownBuyers = uniqueValues([...customers.map((c) => c.companyName), ...tickets.map((tk) => tk.counterpartyName)]);
 
+  function pickPlate(plate: string) {
+    setTruckPlate(plate);
+    const prev = tickets.find((tk) => tk.truckPlate === plate);
+    if (prev) {
+      if (!driverName && prev.driverName) setDriverName(prev.driverName);
+      if (!driverTazkira && prev.driverTazkira) setDriverTazkira(prev.driverTazkira);
+      if (!tareWeightKg && prev.tareWeightKg > 0) setTareWeightKg(String(prev.tareWeightKg));
+    }
+  }
   function chooseDriver(name: string) {
     setDriverName(name);
     const known = tickets.find((tk) => tk.driverName === name && tk.driverTazkira);
@@ -97,26 +142,64 @@ export function WeighbridgeModule({
     if (last) setUnitPriceAfnPerMt(String(last.unitPriceAfnPerMt));
   }
 
+  const canProceedStep1 = Boolean(truckPlate.trim() && driverName.trim() && counterpartyName.trim());
+  const canProceedStep2 = grossKg > tareKg && tareKg > 0;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    if (grossKg <= tareKg || tareKg <= 0) { setErrorMsg(t.weighbridge.grossWeightValidation); return; }
+    if (grossKg <= tareKg || tareKg <= 0) {
+      setErrorMsg(t.weighbridge.grossWeightValidation);
+      setStep(2);
+      return;
+    }
     const weighed = new Date(weighAt);
-    if (Number.isNaN(weighed.getTime())) { setErrorMsg(t.weighbridge.weighTimeValidation); return; }
+    if (Number.isNaN(weighed.getTime())) {
+      setErrorMsg(t.weighbridge.weighTimeValidation);
+      return;
+    }
     try {
       await onCreateTicket({
-        clientSyncId: crypto.randomUUID(), ticketNumber: scaleSerial.trim() || undefined, direction, status: "ACTIVE",
-        truckPlate: truckPlate.trim(), driverName: driverName.trim(), driverTazkira: driverTazkira.trim(),
-        counterpartyName: counterpartyName.trim(), paymentMethod: paymentMethod || undefined,
-        hawalaRef: paymentMethod === "HAWALA" ? hawalaRef.trim() : undefined, zoneCode, saltGrade,
-        destinationType, destinationDetail: destinationDetail.trim(), grossWeightKg: grossKg, tareWeightKg: tareKg,
-        unitPriceAfnPerMt: pricePerMt, lockedUsdToAfn: usdToAfn, scaleDeviceId, weighOutAt: weighed.toISOString(),
-        operatorName: t.roles[role], offlineCreatedAt: weighed.toISOString(),
+        clientSyncId: crypto.randomUUID(),
+        ticketNumber: scaleSerial.trim() || undefined,
+        direction,
+        status: "ACTIVE",
+        truckPlate: truckPlate.trim(),
+        driverName: driverName.trim(),
+        driverTazkira: driverTazkira.trim() || "—",
+        counterpartyName: counterpartyName.trim(),
+        paymentMethod: paymentMethod || undefined,
+        hawalaRef: paymentMethod === "HAWALA" ? hawalaRef.trim() : undefined,
+        zoneCode,
+        saltGrade,
+        destinationType,
+        destinationDetail: destinationDetail.trim(),
+        grossWeightKg: grossKg,
+        tareWeightKg: tareKg,
+        unitPriceAfnPerMt: pricePerMt,
+        lockedUsdToAfn: usdToAfn,
+        scaleDeviceId,
+        weighOutAt: weighed.toISOString(),
+        operatorName: t.roles[role],
+        offlineCreatedAt: weighed.toISOString(),
       });
-    } catch (err) { setErrorMsg(err instanceof Error ? err.message : t.weighbridge.ticketIssueFailed); return; }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t.weighbridge.ticketIssueFailed);
+      return;
+    }
     setShowForm(false);
-    setScaleSerial(""); setTruckPlate(""); setDriverName(""); setDriverTazkira(""); setCounterpartyName("");
-    setGrossWeightKg(""); setTareWeightKg(""); setUnitPriceAfnPerMt(""); setHawalaRef(""); setDestinationDetail("");
+    setStep(1);
+    setShowAdvanced(false);
+    setScaleSerial("");
+    setTruckPlate("");
+    setDriverName("");
+    setDriverTazkira("");
+    setCounterpartyName("");
+    setGrossWeightKg("");
+    setTareWeightKg("");
+    setUnitPriceAfnPerMt("");
+    setHawalaRef("");
+    setDestinationDetail("");
   }
 
   async function handleVoidClick(ticket: WeighbridgeTicket, action: "REQUEST" | "APPROVE") {
@@ -147,6 +230,12 @@ export function WeighbridgeModule({
     }
   }
 
+  const wizardSteps = [
+    { id: 1 as const, label: ux.wizard.weighStep1, hint: ux.wizard.weighStep1Hint },
+    { id: 2 as const, label: ux.wizard.weighStep2, hint: ux.wizard.weighStep2Hint },
+    { id: 3 as const, label: ux.wizard.weighStep3, hint: ux.wizard.weighStep3Hint },
+  ];
+
   return (
     <div className="space-y-6 anim-enter">
       {/* Header */}
@@ -156,7 +245,14 @@ export function WeighbridgeModule({
           <p className="page-subtitle">{t.weighbridge.subtitle}</p>
         </div>
         {perms.canCreateWeighbridge && (
-          <button type="button" onClick={() => setShowForm((v) => !v)} className="btn btn-primary shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowForm((v) => !v);
+              setStep(1);
+            }}
+            className="btn btn-primary shrink-0"
+          >
             <Scale className="h-3.5 w-3.5" /> {t.weighbridge.newTicketBtn}
           </button>
         )}
@@ -175,87 +271,369 @@ export function WeighbridgeModule({
         </div>
       )}
 
-      {/* Ticket Form */}
+      {/* Guided 3-Step Ticket Wizard */}
       {showForm && perms.canCreateWeighbridge && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-5 anim-enter">
-          {/* Group 1: Ticket & Vehicle Identity */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Field label={t.weighbridge.scaleSerial}><input value={scaleSerial} onChange={(e) => setScaleSerial(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.scaleSerialPlaceholder} maxLength={32} /></Field>
-            <Field label={t.weighbridge.weighTime}><input type="datetime-local" required value={weighAt} onChange={(e) => setWeighAt(e.target.value)} className="field w-full" /></Field>
-            <Field label={t.weighbridge.direction}><select value={direction} onChange={(e) => setDirection(e.target.value as TicketDirection)} className="field w-full"><option value="OUTBOUND_DISPATCH">{t.weighbridge.outbound}</option><option value="INBOUND_SUPPLY">{t.weighbridge.inbound}</option></select></Field>
-            <Field label={t.weighbridge.truckPlate}><input required value={truckPlate} onChange={(e) => setTruckPlate(e.target.value)} className="field w-full mono" list="plates" placeholder={t.weighbridge.truckPlatePlaceholder} /><datalist id="plates">{knownPlates.map((p) => <option key={p} value={p} />)}</datalist></Field>
-            <Field label={t.weighbridge.driverName}><input required value={driverName} onChange={(e) => chooseDriver(e.target.value)} className="field w-full" list="drivers" /><datalist id="drivers">{knownDrivers.map((n) => <option key={n} value={n} />)}</datalist></Field>
-            <Field label={t.weighbridge.driverTazkira}><input required value={driverTazkira} onChange={(e) => setDriverTazkira(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.driverTazkiraPlaceholder} /></Field>
-            <Field label={t.weighbridge.counterparty}><input required value={counterpartyName} onChange={(e) => chooseBuyer(e.target.value)} className="field w-full" list="buyers" /><datalist id="buyers">{knownBuyers.map((n) => <option key={n} value={n} />)}</datalist></Field>
-            <Field label={t.weighbridge.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.length === 0 ? <option value="GHR-PIT-01">GHR-PIT-01</option> : null}{zones.map((z) => <option key={z.code} value={z.code}>{z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}</option>)}</select></Field>
-          </div>
-
-          {/* Group 2: Material, Destination & Weights */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4" style={{ borderTop: "1px solid var(--border-hair)" }}>
-            <Field label={t.weighbridge.saltGrade}><select value={saltGrade} onChange={(e) => setSaltGrade(e.target.value as SaltGrade)} className="field w-full">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select></Field>
-            <Field label={t.weighbridge.destination}><select value={destinationType} onChange={(e) => setDestinationType(e.target.value as DestinationType)} className="field w-full">{Object.entries(t.destinations).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select></Field>
-            <Field label={t.weighbridge.destinationDetail}><input value={destinationDetail} onChange={(e) => setDestinationDetail(e.target.value)} className="field w-full" /></Field>
-            <Field label={t.weighbridge.paymentMethod}><select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as "" | "CASH" | "BANK_TRANSFER" | "HAWALA")} className="field w-full"><option value="">{t.weighbridge.unpaid}</option><option value="CASH">{t.common.cash}</option><option value="BANK_TRANSFER">{t.common.bankTransfer}</option><option value="HAWALA">{t.common.hawala}</option></select></Field>
-            <Field label={t.weighbridge.grossKg}><input type="number" required min={1} step="0.01" value={grossWeightKg} onChange={(e) => setGrossWeightKg(e.target.value)} className="field w-full mono" /></Field>
-            <Field label={t.weighbridge.tareKg}><input type="number" required min={1} step="0.01" value={tareWeightKg} onChange={(e) => setTareWeightKg(e.target.value)} className="field w-full mono" /></Field>
-            <Field label={t.weighbridge.netKg}>
-              <div className="field w-full mono font-semibold" style={{ borderColor: "color-mix(in srgb, var(--green) 40%, transparent)", color: "var(--green)" }}>
-                {formatNumber(netKg, 0)} {t.common.kg} ({(netKg / 1000).toFixed(2)} {t.common.mt})
+        <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
+          {/* Stepper Bar */}
+          <div className="space-y-2 pb-4" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {wizardSteps.map((ws) => {
+                  const done = step > ws.id;
+                  const active = step === ws.id;
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => {
+                        if (ws.id === 1) setStep(1);
+                        else if (ws.id === 2 && canProceedStep1) setStep(2);
+                        else if (ws.id === 3 && canProceedStep1 && canProceedStep2) setStep(3);
+                      }}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                      style={{
+                        background: active ? "var(--accent-subtle)" : done ? "var(--green-subtle)" : "var(--bg-elevated)",
+                        color: active ? "var(--accent)" : done ? "var(--green)" : "var(--text-muted)",
+                        border: active ? "1px solid color-mix(in srgb, var(--accent) 40%, transparent)" : "1px solid transparent",
+                      }}
+                    >
+                      <span
+                        className="h-5 w-5 rounded-full inline-flex items-center justify-center text-[11px] font-semibold"
+                        style={{
+                          background: active ? "var(--accent)" : done ? "var(--green)" : "var(--border-hover)",
+                          color: active || done ? "#1A1714" : "var(--text-primary)",
+                        }}
+                      >
+                        {done ? <Check className="h-3 w-3" /> : ws.id}
+                      </span>
+                      <span>{ws.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </Field>
-            <Field label={t.weighbridge.unitPriceAfn}><input type="number" min={0} step="0.01" value={unitPriceAfnPerMt} onChange={(e) => setUnitPriceAfnPerMt(e.target.value)} className="field w-full mono" /></Field>
-            <Field label={t.weighbridge.ticketTotal}>
-              <div className="field w-full mono font-semibold" style={{ color: "var(--accent)" }}>
-                {formatCurrency(slipTotal, currency, usdToAfn)}
-              </div>
-            </Field>
-            {paymentMethod === "HAWALA" && <Field label={t.weighbridge.hawalaRef}><input value={hawalaRef} onChange={(e) => setHawalaRef(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.hawalaCodePlaceholder} /></Field>}
-          </div>
-
-          {/* Pricing Breakdown */}
-          <div className="terminal p-4 mono text-xs space-y-2">
-            <div>
-              {formatTranslationTemplate(t.weighbridge.pricingBreakdown, {
-                extraction: liveQuote.extractionAfn,
-                processing: liveQuote.processingIodineAfn,
-                bags: liveQuote.packagingAfn,
-                royalty: liveQuote.mompRoyaltyAfn,
-                freight: liveQuote.transportAfn,
-              })}{" "}
-              <span className="font-semibold" style={{ color: "var(--amber)" }}>
-                {formatTranslationTemplate(t.weighbridge.landedCost, { landed: liveQuote.landedCostPerMtAfn })}
+              <span className="text-xs mono" style={{ color: "var(--text-muted)" }}>
+                {formatTranslationTemplate(ux.wizard.stepOf, { current: step, total: 3 })}
               </span>
             </div>
-            <div style={{ color: "var(--green)" }}>
-              {formatTranslationTemplate(t.weighbridge.suggestedPrice, {
-                source: liveQuote.pricingSource,
-                priceAfn: liveQuote.finalUnitPriceAfn.toLocaleString(),
-                priceUsd: liveQuote.finalUnitPriceUsd,
-                profit: formatCurrency(liveQuote.estimatedProfitAfn, currency, usdToAfn),
-              })}
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <label className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                {t.weighbridge.marginPercent}
-                <input type="number" min={0} max={100} value={targetMarginPct} onChange={(e) => setTargetMarginPct(Number(e.target.value))} className="field w-16 py-1 px-2 text-xs mono" />
-              </label>
-              <button type="button" onClick={() => setUnitPriceAfnPerMt(String(liveQuote.finalUnitPriceAfn))} className="btn py-1 px-2.5 text-xs">
-                {t.weighbridge.applySuggestedPrice}
-              </button>
-            </div>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              {wizardSteps[step - 1].hint}
+            </p>
           </div>
 
+          {/* STEP 1: Truck & Buyer */}
+          {step === 1 && (
+            <div className="space-y-4">
+              {/* Direction Segmented Control */}
+              <div className="inline-flex p-1 rounded-lg gap-1" style={{ background: "var(--bg-elevated)" }}>
+                {(["OUTBOUND_DISPATCH", "INBOUND_SUPPLY"] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    onClick={() => setDirection(dir)}
+                    className={`chip py-1.5 px-3 ${direction === dir ? "active" : ""}`}
+                  >
+                    {dir === "OUTBOUND_DISPATCH" ? t.weighbridge.outbound : t.weighbridge.inbound}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label={t.weighbridge.truckPlate}>
+                  <input
+                    required
+                    value={truckPlate}
+                    onChange={(e) => pickPlate(e.target.value)}
+                    className="field w-full mono"
+                    list="plates"
+                    placeholder={t.weighbridge.truckPlatePlaceholder}
+                  />
+                  <datalist id="plates">{knownPlates.map((p) => <option key={p} value={p} />)}</datalist>
+                </Field>
+                <Field label={t.weighbridge.counterparty}>
+                  <input
+                    required
+                    value={counterpartyName}
+                    onChange={(e) => chooseBuyer(e.target.value)}
+                    className="field w-full"
+                    list="buyers"
+                  />
+                  <datalist id="buyers">{knownBuyers.map((n) => <option key={n} value={n} />)}</datalist>
+                </Field>
+                <Field label={t.weighbridge.driverName}>
+                  <input
+                    required
+                    value={driverName}
+                    onChange={(e) => chooseDriver(e.target.value)}
+                    className="field w-full"
+                    list="drivers"
+                  />
+                  <datalist id="drivers">{knownDrivers.map((n) => <option key={n} value={n} />)}</datalist>
+                </Field>
+                <Field label={t.weighbridge.driverTazkira}>
+                  <input
+                    value={driverTazkira}
+                    onChange={(e) => setDriverTazkira(e.target.value)}
+                    className="field w-full mono"
+                    placeholder={t.weighbridge.driverTazkiraPlaceholder}
+                  />
+                </Field>
+              </div>
+
+              {/* 1-Click Recent Plates & Buyers */}
+              {knownPlates.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span style={{ color: "var(--text-muted)" }}>{ux.wizard.recentPlates}</span>
+                  {knownPlates.slice(0, 5).map((p) => (
+                    <button key={p} type="button" onClick={() => pickPlate(p)} className={`chip mono ${truckPlate === p ? "active" : ""}`}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {knownBuyers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span style={{ color: "var(--text-muted)" }}>{ux.wizard.recentBuyers}</span>
+                  {knownBuyers.slice(0, 5).map((b) => (
+                    <button key={b} type="button" onClick={() => chooseBuyer(b)} className={`chip ${counterpartyName === b ? "active" : ""}`}>
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP 2: Salt & Weight */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label={t.weighbridge.saltGrade}>
+                  <select value={saltGrade} onChange={(e) => setSaltGrade(e.target.value as SaltGrade)} className="field w-full">
+                    {Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+                  </select>
+                </Field>
+                <Field label={t.weighbridge.destination}>
+                  <select value={destinationType} onChange={(e) => setDestinationType(e.target.value as DestinationType)} className="field w-full">
+                    {Object.entries(t.destinations).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+                  </select>
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                <Field label={t.weighbridge.grossKg}>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    step="0.01"
+                    placeholder="37000"
+                    value={grossWeightKg}
+                    onChange={(e) => setGrossWeightKg(e.target.value)}
+                    className="field w-full mono text-base font-semibold"
+                  />
+                </Field>
+                <Field label={t.weighbridge.tareKg}>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    step="0.01"
+                    placeholder="12000"
+                    value={tareWeightKg}
+                    onChange={(e) => setTareWeightKg(e.target.value)}
+                    className="field w-full mono text-base font-semibold"
+                  />
+                </Field>
+                <div
+                  className="surface p-3.5 text-center"
+                  style={{
+                    background: canProceedStep2 ? "var(--green-subtle)" : "var(--bg-elevated)",
+                    borderColor: canProceedStep2 ? "color-mix(in srgb, var(--green) 40%, transparent)" : "var(--border-hair)",
+                  }}
+                >
+                  <div className="text-[11px] font-medium" style={{ color: canProceedStep2 ? "var(--green)" : "var(--text-muted)" }}>
+                    {t.weighbridge.netKg}
+                  </div>
+                  <div className="mono font-semibold text-base mt-0.5" style={{ color: canProceedStep2 ? "var(--green)" : "var(--text-primary)" }}>
+                    {formatNumber(netKg, 0)} {t.common.kg} ({(netKg / 1000).toFixed(2)} {t.common.mt})
+                  </div>
+                </div>
+              </div>
+
+              {grossWeightKg && tareWeightKg && !canProceedStep2 && (
+                <p className="text-xs font-medium" style={{ color: "var(--rose)" }}>
+                  {ux.wizard.grossMustExceedTare}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={captureLiveKantaScale} className="btn text-xs">
+                  <Scale className="h-3.5 w-3.5" style={{ color: "var(--green)" }} /> {t.weighbridge.captureScaleWeight}
+                </button>
+                {scaleStatus && <span className="mono text-[11px]" style={{ color: "var(--green)" }}>{scaleStatus}</span>}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Price & Issue */}
+          {step === 3 && (
+            <div className="space-y-4">
+              {/* Compact Summary Strip */}
+              <div className="flex flex-wrap items-center gap-3 text-xs p-3 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
+                <span className="mono font-semibold">{truckPlate}</span>
+                <span aria-hidden="true">·</span>
+                <span>{counterpartyName}</span>
+                <span aria-hidden="true">·</span>
+                <span>{t.grades[saltGrade]}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mono font-semibold" style={{ color: "var(--green)" }}>
+                  {(netKg / 1000).toFixed(2)} {t.common.mt}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <Field label={t.weighbridge.unitPriceAfn}>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    placeholder={String(liveQuote.finalUnitPriceAfn)}
+                    value={unitPriceAfnPerMt}
+                    onChange={(e) => setUnitPriceAfnPerMt(e.target.value)}
+                    className="field w-full mono text-base font-semibold"
+                  />
+                </Field>
+                <div
+                  className="surface p-3.5 flex items-center justify-between gap-3"
+                  style={{ background: "var(--accent-subtle)", borderColor: "color-mix(in srgb, var(--accent) 35%, transparent)" }}
+                >
+                  <div>
+                    <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>{t.weighbridge.ticketTotal}</div>
+                    <div className="mono font-semibold text-lg" style={{ color: "var(--accent)" }}>
+                      {formatCurrency(slipTotal, currency, usdToAfn)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUnitPriceAfnPerMt(String(liveQuote.finalUnitPriceAfn))}
+                    className="btn py-1.5 px-2.5 text-xs shrink-0"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                    {ux.wizard.useSuggested} ({liveQuote.finalUnitPriceAfn.toLocaleString()})
+                  </button>
+                </div>
+              </div>
+
+              {/* Payment Method Quick Buttons */}
+              <div className="space-y-1.5">
+                <span className="field-label">{t.weighbridge.paymentMethod}</span>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    { value: "" as const, label: t.weighbridge.unpaid },
+                    { value: "CASH" as const, label: t.common.cash },
+                    { value: "HAWALA" as const, label: t.common.hawala },
+                    { value: "BANK_TRANSFER" as const, label: t.common.bankTransfer },
+                  ]).map((pm) => (
+                    <button
+                      key={pm.value || "UNPAID"}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.value)}
+                      className={`chip py-1.5 px-3 ${paymentMethod === pm.value ? "active" : ""}`}
+                    >
+                      {pm.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {paymentMethod === "HAWALA" && (
+                <Field label={t.weighbridge.hawalaRef}>
+                  <input value={hawalaRef} onChange={(e) => setHawalaRef(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.hawalaCodePlaceholder} />
+                </Field>
+              )}
+
+              {/* Optional / Advanced Fields (Collapsed by default so beginners stay focused) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="btn btn-ghost py-1 px-2 text-xs"
+                >
+                  {showAdvanced ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {showAdvanced ? ux.wizard.hideOptionalDetails : ux.wizard.optionalDetails}
+                </button>
+                {showAdvanced && (
+                  <div className="mt-3 space-y-4 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <Field label={t.weighbridge.scaleSerial}><input value={scaleSerial} onChange={(e) => setScaleSerial(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.scaleSerialPlaceholder} maxLength={32} /></Field>
+                      <Field label={t.weighbridge.weighTime}><input type="datetime-local" required value={weighAt} onChange={(e) => setWeighAt(e.target.value)} className="field w-full" /></Field>
+                      <Field label={t.weighbridge.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.length === 0 ? <option value="GHR-PIT-01">GHR-PIT-01</option> : null}{zones.map((z) => <option key={z.code} value={z.code}>{z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}</option>)}</select></Field>
+                      <Field label={t.weighbridge.destinationDetail}><input value={destinationDetail} onChange={(e) => setDestinationDetail(e.target.value)} className="field w-full" /></Field>
+                    </div>
+                    <div className="terminal p-4 mono text-xs space-y-2">
+                      <div>
+                        {formatTranslationTemplate(t.weighbridge.pricingBreakdown, {
+                          extraction: liveQuote.extractionAfn,
+                          processing: liveQuote.processingIodineAfn,
+                          bags: liveQuote.packagingAfn,
+                          royalty: liveQuote.mompRoyaltyAfn,
+                          freight: liveQuote.transportAfn,
+                        })}{" "}
+                        <span className="font-semibold" style={{ color: "var(--amber)" }}>
+                          {formatTranslationTemplate(t.weighbridge.landedCost, { landed: liveQuote.landedCostPerMtAfn })}
+                        </span>
+                      </div>
+                      <div style={{ color: "var(--green)" }}>
+                        {formatTranslationTemplate(t.weighbridge.suggestedPrice, {
+                          source: liveQuote.pricingSource,
+                          priceAfn: liveQuote.finalUnitPriceAfn.toLocaleString(),
+                          priceUsd: liveQuote.finalUnitPriceUsd,
+                          profit: formatCurrency(liveQuote.estimatedProfitAfn, currency, usdToAfn),
+                        })}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <label className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
+                          {t.weighbridge.marginPercent}
+                          <input type="number" min={0} max={100} value={targetMarginPct} onChange={(e) => setTargetMarginPct(Number(e.target.value))} className="field w-16 py-1 px-2 text-xs mono" />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Wizard Navigation Footer */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4" style={{ borderTop: "1px solid var(--border-hair)" }}>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button type="button" onClick={captureLiveKantaScale} className="btn text-xs">
-                <Scale className="h-3.5 w-3.5" style={{ color: "var(--green)" }} /> {t.weighbridge.captureScaleWeight}
+            <button
+              type="button"
+              onClick={() => {
+                if (step === 1) setShowForm(false);
+                else setStep((prev) => (prev === 3 ? 2 : 1));
+              }}
+              className="btn btn-ghost"
+            >
+              {step > 1 && <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />}
+              {step === 1 ? t.weighbridge.close : ux.wizard.back}
+            </button>
+
+            {step < 3 ? (
+              <button
+                type="button"
+                disabled={(step === 1 && !canProceedStep1) || (step === 2 && !canProceedStep2)}
+                onClick={() => setStep((prev) => (prev === 1 ? 2 : 3))}
+                className="btn btn-primary"
+              >
+                <span>{ux.wizard.next}</span>
+                <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
               </button>
-              {scaleStatus && <span className="mono text-[11px]" style={{ color: "var(--green)" }}>{scaleStatus}</span>}
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
-              <button type="submit" className="btn btn-primary">{t.weighbridge.issueTicket}</button>
-            </div>
+            ) : (
+              <button type="submit" className="btn btn-primary">
+                <Check className="h-3.5 w-3.5" />
+                {t.weighbridge.issueTicket}
+              </button>
+            )}
           </div>
         </form>
       )}
@@ -325,7 +703,7 @@ export function WeighbridgeModule({
         </div>
       </div>
 
-      {/* Void Request Accessible Dialog (replaces window.prompt) */}
+      {/* Void Request Accessible Dialog */}
       {voidDraft && (
         <Dialog label={t.weighbridge.requestVoid} onClose={() => setVoidDraft(null)} busy={voidSubmitting}>
           <form onSubmit={submitVoidRequest} className="p-5 space-y-4">

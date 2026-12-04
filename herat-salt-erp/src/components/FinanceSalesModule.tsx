@@ -3,17 +3,27 @@
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
-import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, MompRoyaltyAssessment, TonnageContract, UserRole } from "@/types/erp";
+import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, LangCode, MompRoyaltyAssessment, TonnageContract, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
+import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 
 interface FinanceSalesModuleProps {
-  t: TranslationDict; t2: Phase2Dict; currency: CurrencyCode; usdToAfn: number; role: UserRole;
-  customers: CustomerAccount[]; contracts?: TonnageContract[]; invoices?: InvoiceRecord[];
-  financialLedger: FinancialEntry[]; mompRoyalties: MompRoyaltyAssessment[];
+  t: TranslationDict;
+  t2: Phase2Dict;
+  lang?: LangCode;
+  currency: CurrencyCode;
+  usdToAfn: number;
+  role: UserRole;
+  customers: CustomerAccount[];
+  contracts?: TonnageContract[];
+  invoices?: InvoiceRecord[];
+  financialLedger: FinancialEntry[];
+  mompRoyalties: MompRoyaltyAssessment[];
+  initialOpenForm?: boolean;
   onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">) => Promise<void>;
   onUpdateRoyaltyStatus: (royaltyId: string, status: "FILED" | "PAID") => Promise<void>;
   onRecordInvoicePayment?: (invoiceId: string, paymentAfn: number) => Promise<void>;
@@ -21,15 +31,31 @@ interface FinanceSalesModuleProps {
 }
 
 export function FinanceSalesModule({
-  t, t2, currency, usdToAfn, role, customers, contracts = [], invoices = [], financialLedger, mompRoyalties, onCreateEntry, onUpdateRoyaltyStatus, onRecordInvoicePayment, onExportCsv,
+  t,
+  t2,
+  lang = "en",
+  currency,
+  usdToAfn,
+  role,
+  customers,
+  contracts = [],
+  invoices = [],
+  financialLedger,
+  mompRoyalties,
+  initialOpenForm = false,
+  onCreateEntry,
+  onUpdateRoyaltyStatus,
+  onRecordInvoicePayment,
+  onExportCsv,
 }: FinanceSalesModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
-  const [showForm, setShowForm] = useState(false);
+  const ux = EASY_UX[lang];
+  const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canManageFinance));
   const [entryType, setEntryType] = useState<FinancialEntry["entryType"]>("RECEIVABLE_PAYMENT");
   const [counterparty, setCounterparty] = useState(customers[0]?.companyName || "");
-  const [entryCurrency, setEntryCurrency] = useState<CurrencyCode>("USD");
-  const [amount, setAmount] = useState<number>(2500);
-  const [method, setMethod] = useState<"CASH" | "BANK_TRANSFER" | "HAWALA">("HAWALA");
+  const [entryCurrency, setEntryCurrency] = useState<CurrencyCode>("AFN");
+  const [amount, setAmount] = useState<string>("");
+  const [method, setMethod] = useState<"CASH" | "BANK_TRANSFER" | "HAWALA">("CASH");
   const [hawalaSarafName, setHawalaSarafName] = useState("Saraf Aria (Herat Chowk Gulha)");
   const [hawalaCode, setHawalaCode] = useState("");
   const [bankRef, setBankRef] = useState("");
@@ -46,10 +72,39 @@ export function FinanceSalesModule({
     );
   }
 
+  const matchedCustomer = customers.find((c) => c.companyName === counterparty);
+
+  function fillBalance(c: CustomerAccount) {
+    setCounterparty(c.companyName);
+    if (c.outstandingAfn > 0) {
+      if (entryCurrency === "USD") {
+        setAmount(String(Math.round((c.outstandingAfn / Math.max(usdToAfn, 1)) * 100) / 100));
+      } else {
+        setAmount(String(Math.round(c.outstandingAfn)));
+      }
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await onCreateEntry({ entryType, counterparty: counterparty.trim(), currency: entryCurrency, amount, lockedUsdToAfn: usdToAfn, method, hawalaSarafName: method === "HAWALA" ? hawalaSarafName.trim() : undefined, hawalaCode: method === "HAWALA" ? hawalaCode.trim() : undefined, bankRef: method === "BANK_TRANSFER" ? bankRef.trim() : undefined, recordedBy: t.roles[role] });
-    setShowForm(false); setHawalaCode(""); setBankRef("");
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) return;
+    await onCreateEntry({
+      entryType,
+      counterparty: counterparty.trim(),
+      currency: entryCurrency,
+      amount: numericAmount,
+      lockedUsdToAfn: usdToAfn,
+      method,
+      hawalaSarafName: method === "HAWALA" ? hawalaSarafName.trim() : undefined,
+      hawalaCode: method === "HAWALA" ? hawalaCode.trim() : undefined,
+      bankRef: method === "BANK_TRANSFER" ? bankRef.trim() : undefined,
+      recordedBy: t.roles[role],
+    });
+    setShowForm(false);
+    setAmount("");
+    setHawalaCode("");
+    setBankRef("");
   }
 
   return (
@@ -69,25 +124,120 @@ export function FinanceSalesModule({
         </div>
       </div>
 
-      {/* Record Settlement Form */}
+      {/* Simple Guided Payment Form */}
       {showForm && perms.canManageFinance && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
+          {/* Step 1: Plain-language Type Buttons */}
+          <div className="flex flex-wrap gap-2">
+            {([
+              { id: "RECEIVABLE_PAYMENT" as const, label: ux.wizard.typeCustomerPaid },
+              { id: "SUPPLIER_BILL" as const, label: ux.wizard.typePaySupplier },
+              { id: "ROYALTY_PAYMENT" as const, label: ux.wizard.typePayRoyalty },
+            ]).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setEntryType(item.id)}
+                className={`chip py-1.5 px-3 ${entryType === item.id ? "active" : ""}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Field label={t2.finance.entryType}><select value={entryType} onChange={(e) => setEntryType(e.target.value as FinancialEntry["entryType"])} className="field w-full"><option value="RECEIVABLE_PAYMENT">{t2.finance.entryTypes.RECEIVABLE_PAYMENT}</option><option value="SUPPLIER_BILL">{t2.finance.entryTypes.SUPPLIER_BILL}</option><option value="ROYALTY_PAYMENT">{t2.finance.entryTypes.ROYALTY_PAYMENT}</option></select></Field>
-            <Field label={t2.finance.counterparty}><input required value={counterparty} onChange={(e) => setCounterparty(e.target.value)} className="field w-full" /></Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={t2.finance.currency}><select value={entryCurrency} onChange={(e) => setEntryCurrency(e.target.value as CurrencyCode)} className="field w-full"><option value="AFN">AFN ؋</option><option value="USD">USD $</option></select></Field>
-              <Field label={t2.finance.amount}><input type="number" required min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="field w-full mono" /></Field>
+            <Field label={t2.finance.counterparty}>
+              <input
+                required
+                value={counterparty}
+                onChange={(e) => setCounterparty(e.target.value)}
+                list="finance-customers"
+                placeholder={ux.wizard.whoPaid}
+                className="field w-full"
+              />
+              <datalist id="finance-customers">
+                {customers.map((c) => <option key={c.id} value={c.companyName} />)}
+              </datalist>
+            </Field>
+
+            <div className="space-y-1.5">
+              <span className="field-label">{t2.finance.amount}</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  step="any"
+                  placeholder="0"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="field w-full mono text-base font-semibold"
+                />
+                <div className="inline-flex p-0.5 rounded-lg gap-0.5 shrink-0" style={{ background: "var(--bg-elevated)" }}>
+                  <button type="button" onClick={() => setEntryCurrency("AFN")} className={`chip py-1 px-2 ${entryCurrency === "AFN" ? "active" : ""}`}>AFN</button>
+                  <button type="button" onClick={() => setEntryCurrency("USD")} className={`chip py-1 px-2 ${entryCurrency === "USD" ? "active" : ""}`}>USD</button>
+                </div>
+              </div>
+              {matchedCustomer && matchedCustomer.outstandingAfn > 0 && (
+                <button
+                  type="button"
+                  onClick={() => fillBalance(matchedCustomer)}
+                  className="btn btn-ghost py-0.5 px-1.5 text-[11px]"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {ux.wizard.fillFullBalance} ({formatCurrency(matchedCustomer.outstandingAfn, entryCurrency, usdToAfn)})
+                </button>
+              )}
             </div>
-            <Field label={t2.finance.method}><select value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "BANK_TRANSFER" | "HAWALA")} className="field w-full"><option value="HAWALA">{t.common.hawala}</option><option value="BANK_TRANSFER">{t.common.bankTransfer}</option><option value="CASH">{t.common.cash}</option></select></Field>
+
+            <div className="space-y-1.5">
+              <span className="field-label">{t2.finance.method}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { id: "CASH" as const, label: t.common.cash },
+                  { id: "HAWALA" as const, label: t.common.hawala },
+                  { id: "BANK_TRANSFER" as const, label: t.common.bankTransfer },
+                ]).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMethod(m.id)}
+                    className={`chip py-1.5 px-3 ${method === m.id ? "active" : ""}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {method === "HAWALA" && (
               <>
                 <Field label={t2.finance.sarafName}><input required value={hawalaSarafName} onChange={(e) => setHawalaSarafName(e.target.value)} className="field w-full" /></Field>
                 <Field label={t2.finance.hawalaCode}><input required value={hawalaCode} onChange={(e) => setHawalaCode(e.target.value)} className="field w-full mono" placeholder={t2.finance.hawalaCodePlaceholder} /></Field>
               </>
             )}
-            {method === "BANK_TRANSFER" && <Field label={t2.finance.bankReference}><input required value={bankRef} onChange={(e) => setBankRef(e.target.value)} className="field w-full mono" placeholder={t2.finance.bankReferencePlaceholder} /></Field>}
+            {method === "BANK_TRANSFER" && (
+              <Field label={t2.finance.bankReference}><input required value={bankRef} onChange={(e) => setBankRef(e.target.value)} className="field w-full mono" placeholder={t2.finance.bankReferencePlaceholder} /></Field>
+            )}
           </div>
+
+          {/* 1-Click Customer Balance Chips */}
+          {entryType === "RECEIVABLE_PAYMENT" && customers.some((c) => c.outstandingAfn > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span style={{ color: "var(--text-muted)" }}>{ux.wizard.balanceOwed}:</span>
+              {customers.filter((c) => c.outstandingAfn > 0).slice(0, 5).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => fillBalance(c)}
+                  className={`chip ${counterparty === c.companyName ? "active" : ""}`}
+                >
+                  {c.companyName} ({formatCurrency(c.outstandingAfn, currency, usdToAfn)})
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
             <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
             <button type="submit" className="btn btn-primary">{t2.finance.recordPayment}</button>

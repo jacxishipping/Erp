@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { KeyRound, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, X } from "lucide-react";
 import type { TranslationDict } from "@/lib/i18n";
 import { UserRole } from "@/types/erp";
 
@@ -20,6 +20,7 @@ interface LoginModalProps {
 export function LoginModal({ onSuccess, onClose, canClose = true, text }: LoginModalProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -106,11 +107,38 @@ export function LoginModal({ onSuccess, onClose, canClose = true, text }: LoginM
         <form onSubmit={submitLogin} className="space-y-4">
           <label className="block space-y-1">
             <span className="field-label">{text.operatorEmail}</span>
-            <input ref={emailRef} type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="field w-full mono" />
+            <input
+              ref={emailRef}
+              type="email"
+              required
+              autoComplete="username"
+              placeholder="name@heratsalt.af"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="field w-full"
+            />
           </label>
           <label className="block space-y-1">
             <span className="field-label">{text.password}</span>
-            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field w-full mono" />
+            <div className="relative flex items-center">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="field w-full pe-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute end-2 p-1.5 rounded-md cursor-pointer"
+                style={{ color: "var(--text-muted)" }}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </label>
 
           {error && (
@@ -128,7 +156,6 @@ export function LoginModal({ onSuccess, onClose, canClose = true, text }: LoginM
             {loading ? text.authenticating : text.signInIssueJwt}
           </button>
         </form>
-
       </div>
     </div>
   );

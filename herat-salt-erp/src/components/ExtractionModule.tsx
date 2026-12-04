@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
-import { Fuel, Mountain, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Fuel, Mountain, Plus } from "lucide-react";
 import {
   ExtractionLog,
   ExtractionMethod,
@@ -11,6 +11,7 @@ import {
   UserRole,
 } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
+import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -22,6 +23,7 @@ interface ExtractionModuleProps {
   zones: MineZone[];
   fleetAssets?: FleetAsset[];
   extractionLogs: ExtractionLog[];
+  initialOpenForm?: boolean;
   onCreateExtraction: (
     log: Omit<ExtractionLog, "id" | "syncedAt" | "syncState">
   ) => Promise<void>;
@@ -48,11 +50,14 @@ export function ExtractionModule({
   zones,
   fleetAssets = [],
   extractionLogs,
+  initialOpenForm = false,
   onCreateExtraction,
   onFleetMaintenance,
 }: ExtractionModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
-  const [showForm, setShowForm] = useState(false);
+  const ux = EASY_UX[lang];
+  const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canCreateExtractionLog));
+  const [showOptional, setShowOptional] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [zoneId, setZoneId] = useState(zones[0]?.id || "zone-ghr-01");
@@ -65,11 +70,13 @@ export function ExtractionModule({
   const [logDate, setLogDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [rawTonnageMt, setRawTonnageMt] = useState("");
   const [crewLeadName, setCrewLeadName] = useState("");
-  const [equipmentCode, setEquipmentCode] = useState(fleetAssets[0]?.assetCode || "");
-  const [fuelUsedL, setFuelUsedL] = useState("");
-  const [engineHoursDelta, setEngineHoursDelta] = useState("");
-  const [moisturePct, setMoisturePct] = useState("");
+  const [equipmentCode, setEquipmentCode] = useState(fleetAssets[0]?.assetCode || "EXC-CAT336-02");
+  const [fuelUsedL, setFuelUsedL] = useState("0");
+  const [engineHoursDelta, setEngineHoursDelta] = useState("8");
+  const [moisturePct, setMoisturePct] = useState("2.5");
   const [notes, setNotes] = useState("");
+
+  const recentLeads = [...new Set(extractionLogs.map((l) => l.crewLeadName.trim()).filter(Boolean))].slice(0, 12);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,22 +88,24 @@ export function ExtractionModule({
     }
     try {
       await onCreateExtraction({
-      clientSyncId: crypto.randomUUID(),
-      zoneId: selectedZone.id,
-      zoneCode: selectedZone.code,
-      shiftCode,
-      logDate,
-      method,
-      rawTonnageMt: Number(rawTonnageMt),
-      crewLeadName: crewLeadName.trim(),
-      equipmentCode: equipmentCode.split(" ")[0],
-      fuelUsedL: Number(fuelUsedL) || 0,
-      engineHoursDelta: Number(engineHoursDelta) || 0,
-      moisturePct: Number(moisturePct) || 0,
-      notes: notes.trim() || undefined,
-      offlineCreatedAt: new Date().toISOString(),
+        clientSyncId: crypto.randomUUID(),
+        zoneId: selectedZone.id,
+        zoneCode: selectedZone.code,
+        shiftCode,
+        logDate,
+        method,
+        rawTonnageMt: Number(rawTonnageMt),
+        crewLeadName: crewLeadName.trim(),
+        equipmentCode: (equipmentCode || "EXC-CAT336-02").split(" ")[0],
+        fuelUsedL: Number(fuelUsedL) || 0,
+        engineHoursDelta: Number(engineHoursDelta) || 0,
+        moisturePct: Number(moisturePct) || 0,
+        notes: notes.trim() || undefined,
+        offlineCreatedAt: new Date().toISOString(),
       });
       setShowForm(false);
+      setShowOptional(false);
+      setRawTonnageMt("");
       setCrewLeadName("");
       setNotes("");
     } catch (error) {
@@ -144,6 +153,173 @@ export function ExtractionModule({
         </div>
       ) : null}
 
+      {/* Simplified Quick Extraction Form */}
+      {showForm && perms.canCreateExtractionLog && (
+        <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
+          {/* 1. Pick Quarry Zone visually */}
+          <div className="space-y-2">
+            <span className="field-label">{ux.wizard.pickZone}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {zones.map((z) => {
+                const selected = z.id === zoneId;
+                const name = lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn;
+                return (
+                  <button
+                    key={z.id}
+                    type="button"
+                    onClick={() => setZoneId(z.id)}
+                    className="p-3 rounded-xl text-start cursor-pointer transition-colors"
+                    style={{
+                      background: selected ? "var(--accent-subtle)" : "var(--bg-elevated)",
+                      border: selected ? "1.5px solid var(--accent)" : "1px solid var(--border-hair)",
+                    }}
+                  >
+                    <div className="text-xs font-semibold" style={{ color: selected ? "var(--accent)" : "var(--text-primary)" }}>
+                      {name}
+                    </div>
+                    <div className="mono text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      {z.code} · {formatNumber(z.todayExtractedMt, 1)} / {z.dailyTargetMt} {t.common.mt}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Core fields: Tonnage + Shift + Crew Lead */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label className="block space-y-1">
+                <span className="field-label">{t.extraction.rawTonnage}</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  required
+                  min={0.5}
+                  placeholder="45"
+                  value={rawTonnageMt}
+                  onChange={(e) => setRawTonnageMt(e.target.value)}
+                  className="field w-full mono text-base font-semibold"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <span style={{ color: "var(--text-muted)" }}>{ux.wizard.quickAddTonnage}</span>
+                {[10, 25, 50, 100].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setRawTonnageMt(String(amt))}
+                    className={`chip py-0.5 px-2 mono ${rawTonnageMt === String(amt) ? "active" : ""}`}
+                  >
+                    {amt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="field-label">{t.extraction.crewLead}</span>
+              <input
+                required
+                value={crewLeadName}
+                onChange={(e) => setCrewLeadName(e.target.value)}
+                list="recent-crew-leads"
+                className="field w-full"
+                placeholder={t.extraction.crewLeadPlaceholder}
+              />
+              <datalist id="recent-crew-leads">
+                {recentLeads.map((lead) => <option key={lead} value={lead} />)}
+              </datalist>
+            </label>
+
+            <div className="space-y-1">
+              <span className="field-label">{t.extraction.shift}</span>
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
+                <button
+                  type="button"
+                  onClick={() => setShiftCode("SHIFT_A_DAY")}
+                  className={`chip py-1.5 ${shiftCode === "SHIFT_A_DAY" ? "active" : ""}`}
+                >
+                  {t.extraction.shiftDay}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShiftCode("SHIFT_B_NIGHT")}
+                  className={`chip py-1.5 ${shiftCode === "SHIFT_B_NIGHT" ? "active" : ""}`}
+                >
+                  {t.extraction.shiftNight}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Optional Equipment, Fuel & Notes (collapsed by default) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowOptional((v) => !v)}
+              className="btn btn-ghost py-1 px-2 text-xs"
+            >
+              {showOptional ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {showOptional ? ux.wizard.hideOptionalDetails : ux.wizard.equipmentFuelOptional}
+            </button>
+            {showOptional && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-3 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
+                <label className="block space-y-1">
+                  <span className="field-label">{t.extraction.method}</span>
+                  <select value={method} onChange={(e) => setMethod(e.target.value as ExtractionMethod)} className="field w-full">
+                    {Object.entries(t.methods).map(([k, label]) => (<option key={k} value={k}>{label}</option>))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="field-label">{t.extraction.date}</span>
+                  <input type="date" required value={logDate} onChange={(e) => setLogDate(e.target.value)} className="field w-full" />
+                </label>
+                <label className="block space-y-1">
+                  <span className="field-label">{t.extraction.equipment}</span>
+                  <select value={equipmentCode} onChange={(e) => setEquipmentCode(e.target.value)} className="field w-full">
+                    {fleetAssets.length > 0
+                      ? fleetAssets.map((asset) => (<option key={asset.assetCode} value={asset.assetCode}>{asset.assetCode}</option>))
+                      : FLEET_ASSETS.map((asset) => (<option key={asset.code} value={asset.code}>{asset.code} ({t.extraction[asset.label]})</option>))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="field-label">{t.extraction.fuelLiters}</span>
+                  <input type="number" min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(e.target.value)} className="field w-full mono" />
+                </label>
+                <label className="block space-y-1">
+                  <span className="field-label">{t.extraction.engineHours} / {t.extraction.moisturePct}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(e.target.value)} className="field w-full mono" />
+                    <input type="number" step="0.1" min={0} value={moisturePct} onChange={(e) => setMoisturePct(e.target.value)} className="field w-full mono" />
+                  </div>
+                </label>
+                <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
+                  <span className="field-label">{t.extraction.notes}</span>
+                  <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder={t.extraction.notesPlaceholder} />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="flex justify-end gap-2 pt-3"
+            style={{ borderTop: "1px solid var(--border-hair)" }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="btn btn-ghost"
+            >
+              {t.weighbridge.close}
+            </button>
+            <button type="submit" className="btn btn-primary">
+              {t.extraction.submitLog}
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Zone Quota Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {zones.map((z) => {
@@ -187,87 +363,6 @@ export function ExtractionModule({
           );
         })}
       </div>
-
-      {/* New Extraction Form */}
-      {showForm && perms.canCreateExtractionLog && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.zone}</span>
-              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="field w-full">
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>{z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.shift}</span>
-              <select value={shiftCode} onChange={(e) => setShiftCode(e.target.value as "SHIFT_A_DAY" | "SHIFT_B_NIGHT")} className="field w-full">
-                <option value="SHIFT_A_DAY">{t.extraction.shiftDay}</option>
-                <option value="SHIFT_B_NIGHT">{t.extraction.shiftNight}</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.method}</span>
-              <select value={method} onChange={(e) => setMethod(e.target.value as ExtractionMethod)} className="field w-full">
-                {Object.entries(t.methods).map(([k, label]) => (<option key={k} value={k}>{label}</option>))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.date}</span>
-              <input type="date" required value={logDate} onChange={(e) => setLogDate(e.target.value)} className="field w-full" />
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.rawTonnage}</span>
-              <input type="number" step="0.1" required min={0.5} value={rawTonnageMt} onChange={(e) => setRawTonnageMt(e.target.value)} className="field w-full mono" />
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.crewLead}</span>
-              <input required value={crewLeadName} onChange={(e) => setCrewLeadName(e.target.value)} className="field w-full" placeholder={t.extraction.crewLeadPlaceholder} />
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.equipment}</span>
-              <select value={equipmentCode} onChange={(e) => setEquipmentCode(e.target.value)} className="field w-full">
-                {fleetAssets.length > 0
-                  ? fleetAssets.map((asset) => (<option key={asset.assetCode} value={asset.assetCode}>{asset.assetCode}</option>))
-                  : FLEET_ASSETS.map((asset) => (<option key={asset.code} value={asset.code}>{asset.code} ({t.extraction[asset.label]})</option>))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.fuelLiters}</span>
-              <input type="number" required min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(e.target.value)} className="field w-full mono" />
-            </label>
-            <label className="block space-y-1">
-              <span className="field-label">{t.extraction.engineHours} / {t.extraction.moisturePct}</span>
-              <div className="grid grid-cols-2 gap-2">
-                <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(e.target.value)} className="field w-full mono" />
-                <input type="number" step="0.1" min={0} value={moisturePct} onChange={(e) => setMoisturePct(e.target.value)} className="field w-full mono" />
-              </div>
-            </label>
-          </div>
-
-          <label className="block space-y-1">
-            <span className="field-label">{t.extraction.notes}</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field w-full" placeholder={t.extraction.notesPlaceholder} />
-          </label>
-
-          <div
-            className="flex justify-end gap-2 pt-3"
-            style={{ borderTop: "1px solid var(--border-hair)" }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="btn btn-ghost"
-            >
-              {t.weighbridge.close}
-            </button>
-            <button type="submit" className="btn btn-primary">
-              {t.extraction.submitLog}
-            </button>
-          </div>
-        </form>
-      )}
 
       {/* Extraction Table */}
       <div className="surface overflow-hidden">

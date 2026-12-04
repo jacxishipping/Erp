@@ -3,14 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DataTableLocale, DataTableTranslationOverrides } from "@/components/DataTable";
 import {
+  ArrowRight,
   BarChart3,
   BookOpen,
   Building2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Factory,
   GripVertical,
   HardHat,
   Handshake,
+  HelpCircle,
+  Info,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -22,6 +27,7 @@ import {
   Receipt,
   RefreshCw,
   Scale,
+  Search,
   Settings,
   ShieldCheck,
   Sun,
@@ -94,6 +100,7 @@ import { AuditLogModule } from "./AuditLogModule";
 import { LoginModal } from "./LoginModal";
 import { UiLanguage, UiTextOverrides } from "./AsyncForm";
 import { applyTranslationOverrides, formatTranslationTemplate } from "@/lib/runtime-translations";
+import { CORE_SIMPLE_TABS, EASY_UX } from "@/lib/easy-ux";
 
 function subscribeOnlineStatus(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -229,6 +236,12 @@ export function ErpShell() {
   const [showLogin, setShowLogin] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [showAllTools, setShowAllTools] = useState(false);
+  const [showQuickSearch, setShowQuickSearch] = useState(false);
+  const [quickSearchQuery, setQuickSearchQuery] = useState("");
+  const [showGuide, setShowGuide] = useState(false);
+  const [hidePageTip, setHidePageTip] = useState(false);
+  const [autoOpenForm, setAutoOpenForm] = useState<{ tab: ActiveTab; nonce: number } | null>(null);
   const navigationOrderRaw = useSyncExternalStore(subscribeToNavigationOrder, getNavigationOrderSnapshot, () => null);
   const navigationOrder = useMemo(() => parseNavigationOrder(navigationOrderRaw), [navigationOrderRaw]);
   const [draggedNavigationItem, setDraggedNavigationItem] = useState<{ sectionId: NavigationSectionId; tab: ActiveTab } | null>(null);
@@ -297,9 +310,14 @@ export function ErpShell() {
     setShowLogin(false);
   }, []);
 
-  const navigateTo = useCallback((tab: ActiveTab) => {
+  const navigateTo = useCallback((tab: ActiveTab, openForm = false) => {
     setActiveTab(tab);
     setIsNavOpen(false);
+    setShowQuickSearch(false);
+    setQuickSearchQuery("");
+    if (openForm) {
+      setAutoOpenForm({ tab, nonce: Date.now() });
+    }
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -314,6 +332,19 @@ export function ErpShell() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setShowQuickSearch((open) => !open);
+      } else if (event.key === "Escape") {
+        setShowQuickSearch(false);
+        setShowGuide(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const loadErpState = useCallback(async () => {
     setIsLoadingState(true);
@@ -639,6 +670,32 @@ export function ErpShell() {
     );
   };
   const activeLabel = navLabel[activeTab];
+  const ux = EASY_UX[lang];
+
+  // Build simple everyday tabs tailored to the signed-in role
+  const allAccessibleTabs = [...navigationOrder.operations, ...navigationOrder.financeGovernance].filter(canAccessTab);
+
+  const simpleTabs = (() => {
+    const base = CORE_SIMPLE_TABS.filter(canAccessTab);
+    for (const extra of ["processing", "hr_hse"] as ActiveTab[]) {
+      if (canAccessTab(extra) && !base.includes(extra) && base.length < 5) {
+        base.push(extra);
+      }
+    }
+    if (canAccessTab(activeTab) && !base.includes(activeTab)) {
+      base.push(activeTab);
+    }
+    return base;
+  })();
+
+  const extraToolsCount = Math.max(0, allAccessibleTabs.length - simpleTabs.length);
+
+  const normalizedSearch = quickSearchQuery.trim().toLowerCase();
+  const quickSearchResults = allAccessibleTabs.filter((tab) => {
+    if (!normalizedSearch) return true;
+    const haystack = `${navLabel[tab]} ${ux.pageHints[tab]} ${ux.searchKeywords[tab]}`.toLowerCase();
+    return haystack.includes(normalizedSearch);
+  });
 
   return (
     <UiLanguage.Provider value={lang}>
@@ -649,36 +706,97 @@ export function ErpShell() {
       {/* Sidebar */}
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
         {/* Brand */}
-        <div className="flex items-center gap-3 px-1 mb-6">
+        <div className="flex items-center gap-3 px-1 mb-4">
           <div className="brand-mark">HS</div>
           <div className="min-w-0">
             <div className="font-semibold text-[14px] leading-tight truncate">{t.brandName}</div>
-            <div className="mono text-[10.5px] truncate" style={{ color: "var(--text-muted)" }}>{t.brandSub}</div>
+            <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>{t.brandSub}</div>
           </div>
         </div>
 
-        {renderNavigationSection("operations", t.shell.operations, "flex flex-col gap-0.5 mb-1")}
-        {renderNavigationSection("financeGovernance", t.shell.financeGovernance, "flex flex-col gap-0.5 mb-4")}
+        {/* Instant Quick Jump Search */}
+        {role && (
+          <button
+            type="button"
+            onClick={() => setShowQuickSearch(true)}
+            className="field w-full flex items-center justify-between gap-2 text-xs mb-4 cursor-pointer text-start"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{ux.nav.quickSearchPlaceholder}</span>
+            </span>
+            <kbd className="mono text-[10px] shrink-0 px-1.5 py-0.5 rounded" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+              Ctrl K
+            </kbd>
+          </button>
+        )}
+
+        {/* Simple View (Default) vs All Tools */}
+        {!showAllTools ? (
+          <>
+            <div className="nav-section-label">{ux.nav.everydayTasks}</div>
+            <nav className="flex flex-col gap-0.5 mb-3" aria-label={ux.nav.everydayTasks}>
+              {simpleTabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => navigateTo(tab)}
+                  className={`nav-item ${activeTab === tab ? "active" : ""}`}
+                  aria-current={activeTab === tab ? "page" : undefined}
+                >
+                  {navIcon[tab]}
+                  <span className="truncate">{navLabel[tab]}</span>
+                </button>
+              ))}
+            </nav>
+            {extraToolsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTools(true)}
+                className="btn btn-ghost w-full justify-between text-xs px-2.5 py-2 mb-3"
+                style={{ border: "1px dashed var(--border-hover)" }}
+              >
+                <span>{ux.nav.moreTools} ({extraToolsCount})</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowAllTools(false)}
+              className="btn btn-ghost w-full justify-between text-xs px-2.5 py-2 mb-3"
+              style={{ background: "var(--bg-elevated)" }}
+            >
+              <span>{ux.nav.hideMoreTools}</span>
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            </button>
+            {renderNavigationSection("operations", t.shell.operations, "flex flex-col gap-0.5 mb-1")}
+            {renderNavigationSection("financeGovernance", t.shell.financeGovernance, "flex flex-col gap-0.5 mb-4")}
+          </>
+        )}
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{navigationAnnouncement}</div>
 
-        {/* Connection status */}
+        {/* Account & Connection */}
         <div className="mt-auto pt-4 space-y-2.5">
           <button onClick={() => setShowLogin(true)} className="btn w-full justify-center text-xs">
             <KeyRound className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
             <span className="truncate">
-              {jwtToken ? formatTranslationTemplate(t.shell.jwtSessionLabel, { name: operatorLabel ?? "" }) : t.shell.operatorJwtSignIn}
+              {jwtToken ? operatorLabel || ux.nav.switchAccount : ux.nav.signInSimple}
             </span>
           </button>
 
           <div className="surface p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>{t.shell.siteSyncLink}</span>
+              <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>{ux.nav.connectionLabel}</span>
               <span className={effectiveOnline ? "status-dot green text-[11.5px]" : "status-dot amber text-[11.5px]"}>
                 {effectiveOnline ? t.topbar.online : t.topbar.offlineSite}
               </span>
             </div>
             <div className="flex items-center justify-between pt-2 text-[11px]" style={{ borderTop: "1px solid var(--border-hair)" }}>
-              <span style={{ color: "var(--text-secondary)" }}>{t.topbar.simulateOffline}</span>
+              <span style={{ color: "var(--text-secondary)" }}>{ux.nav.workOffline}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -720,6 +838,17 @@ export function ErpShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {role && (
+              <button
+                type="button"
+                onClick={() => setShowGuide(true)}
+                className="btn py-1 px-2.5 text-xs"
+                title={ux.guide.title}
+              >
+                <HelpCircle className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                <span>{ux.nav.guideBtn}</span>
+              </button>
+            )}
             <span className="role-tag">{role ? t.roles[role] : t.shell.signedOut}</span>
             {role ? (
               <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">{t.shell.signOut}</button>
@@ -768,6 +897,22 @@ export function ErpShell() {
               <button type="button" className="btn btn-danger py-1 px-2.5 text-xs shrink-0" onClick={() => void loadErpState()}>{t.shell.tryAgain}</button>
             </div>
           )}
+          {/* Plain-language helper tip for non-Home screens */}
+          {role && activeTab !== "dashboard" && !hidePageTip && (
+            <div className="alert-banner mb-5 no-print" style={{ background: "var(--bg-elevated)" }}>
+              <span className="flex items-center gap-2.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                <Info className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
+                <span>{ux.pageHints[activeTab]}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setHidePageTip(true)}
+                className="btn btn-ghost py-1 px-2 text-[11px] shrink-0"
+              >
+                {ux.nav.hideHint}
+              </button>
+            </div>
+          )}
           {!role ? (
             <div className="surface p-8 sm:p-10 max-w-xl mx-auto my-8 anim-enter">
               <div className="flex items-start gap-4">
@@ -786,13 +931,52 @@ export function ErpShell() {
             </div>
           ) : null}
           {role && activeTab === "dashboard" && (
-            <ExecutiveDashboard t={t} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} extractionLogs={extractionLogs} processingBatches={processingBatches} tickets={tickets} weeklySeries={weeklySeries} royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt} />
+            <ExecutiveDashboard
+              t={t}
+              lang={lang}
+              currency={currency}
+              usdToAfn={usdToAfn}
+              role={role}
+              operatorName={operatorLabel}
+              zones={zones}
+              extractionLogs={extractionLogs}
+              processingBatches={processingBatches}
+              tickets={tickets}
+              weeklySeries={weeklySeries}
+              royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
+              onQuickAction={(tab, openForm) => navigateTo(tab, Boolean(openForm))}
+            />
           )}
           {role && activeTab === "weighbridge" && (
-            <WeighbridgeModule t={t} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} tickets={tickets} customers={customers} zones={zones} scaleDeviceId={appSettings.scaleDeviceId} onCreateTicket={handleCreateTicket} onVoidAction={handleVoidAction} />
+            <WeighbridgeModule
+              key={autoOpenForm?.tab === "weighbridge" ? `wb-${autoOpenForm.nonce}` : "wb-default"}
+              t={t}
+              lang={lang}
+              currency={currency}
+              usdToAfn={usdToAfn}
+              role={role}
+              tickets={tickets}
+              customers={customers}
+              zones={zones}
+              scaleDeviceId={appSettings.scaleDeviceId}
+              initialOpenForm={autoOpenForm?.tab === "weighbridge"}
+              onCreateTicket={handleCreateTicket}
+              onVoidAction={handleVoidAction}
+            />
           )}
           {role && activeTab === "extraction" && (
-            <ExtractionModule t={t} lang={lang} role={role} zones={zones} fleetAssets={fleetAssets} extractionLogs={extractionLogs} onCreateExtraction={handleCreateExtraction} onFleetMaintenance={handleFleetMaintenance} />
+            <ExtractionModule
+              key={autoOpenForm?.tab === "extraction" ? `ext-${autoOpenForm.nonce}` : "ext-default"}
+              t={t}
+              lang={lang}
+              role={role}
+              zones={zones}
+              fleetAssets={fleetAssets}
+              extractionLogs={extractionLogs}
+              initialOpenForm={autoOpenForm?.tab === "extraction"}
+              onCreateExtraction={handleCreateExtraction}
+              onFleetMaintenance={handleFleetMaintenance}
+            />
           )}
           {role && activeTab === "processing" && (
             <ProcessingInventoryModule t={t} t2={t2} lang={lang} role={role} warehouses={warehouses} warehouseStock={warehouseStock} tickets={tickets} inventoryTransfers={inventoryTransfers} processingBatches={processingBatches} onCreateBatch={handleCreateBatch} onCreateTransfer={handleCreateTransfer} />
@@ -807,7 +991,25 @@ export function ErpShell() {
             <ParityPage t={t} t2={t2} tab={activeTab} canFinance={perms.canManageFinance} canProcess={perms.canManageProcessing} canInventory={perms.canManageInventory} canExport={perms.canCreateWeighbridge || perms.canManageFinance} customers={customers} contracts={contracts} invoices={invoices} tickets={tickets} zones={zones} glAccounts={glAccounts} journals={journals} supplierBills={supplierBills} qcLabTests={qcLabTests} exportShipments={exportShipments} consumables={consumables} governmentObligations={governmentObligations} mineExpenses={mineExpenses} onRun={runOperation} />
           )}
           {role && activeTab === "finance" && (
-            <FinanceSalesModule t={t} t2={t2} currency={currency} usdToAfn={usdToAfn} role={role} customers={customers} contracts={contracts} invoices={invoices} financialLedger={financialLedger} mompRoyalties={mompRoyalties} onCreateEntry={handleCreateFinancialEntry} onUpdateRoyaltyStatus={handleUpdateRoyaltyStatus} onRecordInvoicePayment={handleRecordInvoicePayment} onExportCsv={handleExportWorkbook} />
+            <FinanceSalesModule
+              key={autoOpenForm?.tab === "finance" ? `fin-${autoOpenForm.nonce}` : "fin-default"}
+              t={t}
+              t2={t2}
+              lang={lang}
+              currency={currency}
+              usdToAfn={usdToAfn}
+              role={role}
+              customers={customers}
+              contracts={contracts}
+              invoices={invoices}
+              financialLedger={financialLedger}
+              mompRoyalties={mompRoyalties}
+              initialOpenForm={autoOpenForm?.tab === "finance"}
+              onCreateEntry={handleCreateFinancialEntry}
+              onUpdateRoyaltyStatus={handleUpdateRoyaltyStatus}
+              onRecordInvoicePayment={handleRecordInvoicePayment}
+              onExportCsv={handleExportWorkbook}
+            />
           )}
           {role && perms && activeTab === "hr_hse" && (
             <div className="space-y-6">
@@ -820,6 +1022,135 @@ export function ErpShell() {
           )}
         </main>
       </div>
+
+      {/* Quick Jump Search Modal (Ctrl+K) */}
+      {showQuickSearch && role && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ux.nav.quickSearchTitle}
+          style={{ background: "rgba(6, 5, 4, 0.65)", backdropFilter: "blur(4px)" }}
+          onMouseDown={() => setShowQuickSearch(false)}
+        >
+          <div
+            className="surface modal-card w-full max-w-lg overflow-hidden"
+            style={{ boxShadow: "var(--shadow-xl)", borderColor: "var(--border-hover)" }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+              <Search className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
+              <input
+                autoFocus
+                type="text"
+                value={quickSearchQuery}
+                onChange={(e) => setQuickSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && quickSearchResults.length > 0) {
+                    navigateTo(quickSearchResults[0]);
+                  }
+                }}
+                placeholder={ux.nav.quickSearchPlaceholder}
+                className="w-full bg-transparent border-0 outline-none text-sm"
+                style={{ color: "var(--text-primary)" }}
+              />
+              <button type="button" onClick={() => setShowQuickSearch(false)} className="btn btn-ghost btn-icon" aria-label={ux.guide.close}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+              {quickSearchResults.length === 0 ? (
+                <p className="empty-state text-xs">{ux.nav.quickSearchEmpty}</p>
+              ) : (
+                quickSearchResults.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => navigateTo(tab)}
+                    className="w-full flex items-start justify-between gap-3 px-3 py-2.5 rounded-lg text-start cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>{navIcon[tab]}</span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>{navLabel[tab]}</div>
+                        <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>{ux.pageHints[tab]}</div>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 mt-1 rtl:rotate-180" style={{ color: "var(--text-muted)" }} />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Start Help Guide Drawer */}
+      {showGuide && role && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ux.guide.title}
+          style={{ background: "rgba(6, 5, 4, 0.62)", backdropFilter: "blur(4px)" }}
+          onMouseDown={() => setShowGuide(false)}
+        >
+          <div
+            className="surface drawer-panel w-full max-w-md h-full rounded-none p-6 flex flex-col justify-between overflow-y-auto"
+            style={{ boxShadow: "var(--shadow-xl)" }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-3 pb-3.5" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+                <div>
+                  <h2 className="text-base font-semibold">{ux.guide.title}</h2>
+                  <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>{ux.guide.subtitle}</p>
+                </div>
+                <button type="button" onClick={() => setShowGuide(false)} className="btn btn-ghost btn-icon" aria-label={ux.guide.close}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {ux.guide.steps.map((step) => {
+                  const allowed = canAccessTab(step.tab);
+                  return (
+                    <div key={step.tab} className="surface p-4 space-y-1.5" style={{ background: "var(--bg-elevated)" }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{step.title}</span>
+                        {allowed && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowGuide(false);
+                              navigateTo(step.tab, step.tab === "weighbridge" || step.tab === "extraction" || step.tab === "finance");
+                            }}
+                            className="btn py-1 px-2 text-[11px]"
+                          >
+                            {navLabel[step.tab]}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>{step.summary}</p>
+                      <p className="text-[11.5px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{step.howTo}</p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p className="text-[11.5px] leading-relaxed px-1" style={{ color: "var(--text-muted)" }}>
+                {ux.guide.tipShortcut}
+              </p>
+            </div>
+
+            <div className="pt-4 mt-5 flex justify-end" style={{ borderTop: "1px solid var(--border-hair)" }}>
+              <button type="button" onClick={() => setShowGuide(false)} className="btn btn-primary">
+                {ux.guide.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {(showLogin || !jwtToken) && (
         <LoginModal text={t.login} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(formatTranslationTemplate(t.shell.signedInAs, { name: auth.fullName })); }} />
