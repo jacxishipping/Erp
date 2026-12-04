@@ -1,0 +1,14 @@
+{
+  "name": "herat-salt-mine-erp-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "herat-salt-erp"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=herat-salt-erp",
+    "build": "npm run build --workspace=herat-salt-erp",
+    "start": "npm run start --workspace=herat-salt-erp",
+    "lint": "npm run lint --workspace=herat-salt-erp"
+  }
+}

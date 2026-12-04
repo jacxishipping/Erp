@@ -1,0 +1,442 @@
+package af.heratsalt.erp.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import af.heratsalt.erp.i18n.Localization
+import af.heratsalt.erp.model.*
+import af.heratsalt.erp.ui.components.*
+import af.heratsalt.erp.ui.theme.LocalMineColors
+import af.heratsalt.erp.ui.theme.MonoDataStyle
+import af.heratsalt.erp.ui.theme.MonoMetaStyle
+import af.heratsalt.erp.util.BiometricHelper
+import af.heratsalt.erp.util.WaybillPdfExporter
+import af.heratsalt.erp.viewmodel.ErpUiState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HrHseScreen(
+    state: ErpUiState,
+    onBack: () -> Unit,
+    onLogAttendance: (String, String, String, String) -> Unit,
+    onLogHseIncident: (String, String, String, String, Boolean) -> Unit,
+    onPaySalary: (String) -> Unit,
+) {
+    val c = LocalMineColors.current
+    val s = Localization.strings(state.lang)
+    var tab by remember { mutableStateOf("HSE") }
+    var showHseSheet by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(c.bgMain)) {
+        ModuleDetailHeader(
+            title = s.modHrHse,
+            subtitle = "Payroll, Biometric Attendance & Mine Safety",
+            onBack = onBack,
+            actionIcon = Icons.Rounded.Add,
+            onAction = if (state.permissions.canLogHse) ({ showHseSheet = true }) else null,
+        )
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                MineSegmentedTabs(
+                    items = listOf("HSE" to "HSE Safety", "ATTEND" to "Attendance", "PAYROLL" to "Payroll"),
+                    selected = tab,
+                    onSelect = { tab = it },
+                )
+            }
+            when (tab) {
+                "HSE" -> {
+                    items(state.erp.hseIncidents, key = { it.id }) { inc ->
+                        val tone = when (inc.severity) {
+                            "CRITICAL", "HIGH" -> StatusTone.NEGATIVE
+                            "MEDIUM" -> StatusTone.WARNING
+                            else -> StatusTone.SKY
+                        }
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${inc.zoneCode} · ${inc.incidentType.replace('_', ' ')}", style = MonoDataStyle, color = c.accent)
+                                MineStatusBadge(inc.severity, tone)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(inc.description, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                            Text(
+                                "PPE Compliant: ${if (inc.ppeCompliant) "Yes" else "No"} · By ${inc.reportedBy}",
+                                style = MonoMetaStyle,
+                                color = c.textMuted,
+                            )
+                        }
+                    }
+                }
+                "ATTEND" -> {
+                    items(state.erp.payrollRecords, key = { it.id }) { emp ->
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(emp.fullName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                    Text("${emp.employeeCode} · ${emp.roleTitle}", style = MonoMetaStyle, color = c.textMuted)
+                                }
+                                MineSecondaryButton(
+                                    text = "Check In",
+                                    onClick = { onLogAttendance(emp.employeeCode, emp.fullName, "SHIFT_A_DAY", "PRESENT") },
+                                )
+                            }
+                        }
+                    }
+                    item { MineSectionHeader("Recent check-ins") }
+                    items(state.erp.attendanceRecords.take(8), key = { it.id }) { att ->
+                        MineCard(contentPadding = PaddingValues(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${att.fullName} (${att.employeeCode})", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                                MineStatusBadge(att.status, StatusTone.POSITIVE)
+                            }
+                            Text("${att.shiftCode} · ${att.checkInAt.take(16).replace('T', ' ')}", style = MonoMetaStyle, color = c.textMuted)
+                        }
+                    }
+                }
+                "PAYROLL" -> {
+                    items(state.erp.payrollRecords, key = { it.id }) { emp ->
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${emp.employeeCode} · ${emp.roleTitle}", style = MonoMetaStyle, color = c.accent)
+                                MineStatusBadge(emp.salaryStatus, if (emp.salaryStatus == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(emp.fullName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text("${emp.daysWorked} days · Bonus ${emp.tonBonusAfn.toInt()} · Adv -${emp.advancesDeductionAfn.toInt()}", style = MonoMetaStyle, color = c.textMuted)
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Net: ${Localization.formatMoney(emp.netPayableAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
+                                if (emp.salaryStatus != "PAID" && state.permissions.canManagePayroll) {
+                                    MinePrimaryButton("Pay salary", onClick = { onPaySalary(emp.id) })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHseSheet) {
+        ModalBottomSheet(onDismissRequest = { showHseSheet = false }, containerColor = c.bgCard) {
+            var zone by remember { mutableStateOf(state.erp.zones.firstOrNull()?.code ?: "GHR-PIT-01") }
+            var type by remember { mutableStateOf("NEAR_MISS") }
+            var severity by remember { mutableStateOf("LOW") }
+            var desc by remember { mutableStateOf("") }
+            var ppe by remember { mutableStateOf(true) }
+            Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Log HSE safety report", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                MineFilterRow(state.erp.zones.map { it.code to it.code }, zone) { zone = it }
+                MineFilterRow(listOf("NEAR_MISS" to "Near Miss", "DUST_EXCEEDANCE" to "Dust Check", "EQUIPMENT_HAZARD" to "Hazard", "INJURY" to "Injury"), type) { type = it }
+                MineFilterRow(listOf("LOW" to "Low", "MEDIUM" to "Medium", "HIGH" to "High", "CRITICAL" to "Critical"), severity) { severity = it }
+                MineTextField(desc, { desc = it }, "Observation / action taken", singleLine = false)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Crew PPE compliant", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    Switch(checked = ppe, onCheckedChange = { ppe = it })
+                }
+                MinePrimaryButton(
+                    text = s.save,
+                    onClick = {
+                        onLogHseIncident(zone, type, severity, desc, ppe)
+                        showHseSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportsExportScreen(
+    state: ErpUiState,
+    onBack: () -> Unit,
+) {
+    val c = LocalMineColors.current
+    val s = Localization.strings(state.lang)
+    val context = LocalContext.current
+    val erp = state.erp
+
+    val totalExtracted = erp.extractionLogs.sumOf { it.rawTonnageMt }
+    val totalDispatched = erp.weighbridgeTickets.filter { it.status == TicketStatus.ACTIVE }.sumOf { it.netWeightMt }
+    val totalInvoiced = erp.invoices.sumOf { it.totalAfn }
+    val totalPaid = erp.invoices.sumOf { it.paidAfn }
+
+    Column(Modifier.fillMaxSize().background(c.bgMain)) {
+        ModuleDetailHeader(
+            title = s.modReports,
+            subtitle = "Executive tonnage & MoMP audit CSV export",
+            onBack = onBack,
+        )
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KpiCard("Logged extraction", Localization.formatMt(totalExtracted), "${erp.extractionLogs.size} shifts", modifier = Modifier.weight(1f))
+                    KpiCard("Dispatched Kanta", Localization.formatMt(totalDispatched), "${erp.weighbridgeTickets.size} tickets", accentValue = false, modifier = Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KpiCard("Total invoiced", Localization.formatMoney(totalInvoiced, state.currency, erp.usdToAfn), "${erp.invoices.size} bills", modifier = Modifier.weight(1f))
+                    KpiCard("Collected", Localization.formatMoney(totalPaid, state.currency, erp.usdToAfn), "Receivables", accentValue = false, modifier = Modifier.weight(1f))
+                }
+            }
+            item {
+                MineCard {
+                    Text("Export weighbridge ledger (CSV)", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Generates an Excel-compatible CSV audit file ready to share via WhatsApp, email, or MoMP compliance filing.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    MinePrimaryButton(
+                        text = s.exportCsv,
+                        icon = Icons.Rounded.FileDownload,
+                        onClick = {
+                            val csv = buildString {
+                                appendLine("TicketNumber,Status,Direction,TruckPlate,Driver,Counterparty,Grade,Destination,NetKg,UnitPriceAFN,TotalAFN,Timestamp")
+                                erp.weighbridgeTickets.forEach { t ->
+                                    appendLine("\"${t.ticketNumber}\",\"${t.status}\",\"${t.direction}\",\"${t.truckPlate}\",\"${t.driverName}\",\"${t.counterpartyName}\",\"${t.saltGrade}\",\"${t.destinationType}\",${t.netWeightKg},${t.unitPriceAfnPerMt},${t.totalValueAfn},\"${t.weighOutAt}\"")
+                                }
+                            }
+                            val file = WaybillPdfExporter.exportCsvReport(context, "herat_salt_weighbridge_report.csv", csv)
+                            WaybillPdfExporter.shareFile(context, file, "text/csv", "Herat Salt Mine ERP — Weighbridge Audit CSV", false)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AuditTrailScreen(
+    state: ErpUiState,
+    onBack: () -> Unit,
+) {
+    val c = LocalMineColors.current
+    val s = Localization.strings(state.lang)
+    var query by remember { mutableStateOf("") }
+    val filtered = state.erp.auditLogs.filter {
+        query.isBlank() || it.recordRef.contains(query, true) || it.summary.contains(query, true) || it.actorName.contains(query, true)
+    }
+
+    Column(Modifier.fillMaxSize().background(c.bgMain)) {
+        ModuleDetailHeader(
+            title = s.modAudit,
+            subtitle = "Immutable anti-fraud operation history",
+            onBack = onBack,
+        )
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                MineSearchBar(query, { query = it }, s.search)
+            }
+            items(filtered, key = { it.id }) { log ->
+                MineCard(contentPadding = PaddingValues(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${log.action} · ${log.recordRef}", style = MonoDataStyle, color = c.accent)
+                        Text(log.createdAt.take(16).replace('T', ' '), style = MonoMetaStyle, color = c.textMuted)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    Text("${log.actorName} · ${log.tableName}", style = MonoMetaStyle, color = c.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    state: ErpUiState,
+    onBack: () -> Unit,
+    onLanguageChange: (LangCode) -> Unit,
+    onDarkThemeChange: (Boolean) -> Unit,
+    onCurrencyChange: (CurrencyCode) -> Unit,
+    onUpdateFxRate: (Double) -> Unit,
+    onUpdateServerUrl: (String) -> Unit,
+    onSavePin: (String) -> Unit,
+    onClearPin: () -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onToggleOffline: (Boolean) -> Unit,
+    onUpdateCompany: (AppSettings) -> Unit,
+    onLockNow: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val c = LocalMineColors.current
+    val s = Localization.strings(state.lang)
+    val context = LocalContext.current
+    val bioAvailable = remember(context) { BiometricHelper.canAuthenticate(context) }
+
+    var serverUrl by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
+    var fxText by remember(state.erp.usdToAfn) { mutableStateOf(state.erp.usdToAfn.toString()) }
+    var newPin by remember { mutableStateOf("") }
+    var companyName by remember(state.erp.appSettings) { mutableStateOf(state.erp.appSettings.companyName) }
+    var licenseNo by remember(state.erp.appSettings) { mutableStateOf(state.erp.appSettings.mompLicenseNo) }
+    var scaleId by remember(state.erp.appSettings) { mutableStateOf(state.erp.appSettings.scaleDeviceId) }
+
+    Column(Modifier.fillMaxSize().background(c.bgMain)) {
+        ModuleDetailHeader(
+            title = s.modSettings,
+            subtitle = "Language, Theme, Sync Server & Quick Unlock",
+            onBack = onBack,
+        )
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Language & Theme
+            item {
+                MineCard {
+                    Text(s.languageLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    MineSegmentedTabs(
+                        items = listOf(LangCode.EN to "English", LangCode.FA to "دری", LangCode.PS to "پښتو"),
+                        selected = state.lang,
+                        onSelect = onLanguageChange,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(s.themeLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    MineSegmentedTabs(
+                        items = listOf(true to s.darkTheme, false to s.lightTheme),
+                        selected = state.darkTheme,
+                        onSelect = onDarkThemeChange,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(s.currencyLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    MineSegmentedTabs(
+                        items = listOf(CurrencyCode.AFN to "AFN (؋)", CurrencyCode.USD to "USD ($)"),
+                        selected = state.currency,
+                        onSelect = onCurrencyChange,
+                    )
+                }
+            }
+
+            // Quick PIN & Biometric Security
+            item {
+                MineCard {
+                    Text(s.securityPinLabel, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (state.hasPinConfigured) "4-digit PIN is active for instant shift unlock." else "Set a 4-digit PIN to quickly unlock at the weighbridge.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                        MineTextField(
+                            value = newPin,
+                            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPin = it },
+                            label = s.setupPinTitle,
+                            placeholder = "4 digits",
+                            keyboardType = KeyboardType.NumberPassword,
+                            isPassword = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MinePrimaryButton(
+                            text = s.save,
+                            enabled = newPin.length == 4,
+                            onClick = {
+                                onSavePin(newPin)
+                                newPin = ""
+                            },
+                        )
+                    }
+                    if (state.hasPinConfigured) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MineSecondaryButton("Lock now", icon = Icons.Rounded.Lock, onClick = onLockNow, modifier = Modifier.weight(1f))
+                            MineDangerButton("Clear PIN", onClick = onClearPin, modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = c.borderHair)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.biometricUnlockLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text(
+                                if (bioAvailable) "Use fingerprint or face unlock" else "Not configured on this device",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textMuted,
+                            )
+                        }
+                        Switch(checked = state.biometricEnabled, enabled = bioAvailable, onCheckedChange = onToggleBiometric)
+                    }
+                }
+            }
+
+            // Server Sync & FX Rate
+            item {
+                MineCard {
+                    Text("Sync & FX Configuration", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.simulateOfflineLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text("Queue all field writes locally in Room SQLite", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        }
+                        Switch(checked = state.simulateOffline, onCheckedChange = onToggleOffline)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    MineTextField(serverUrl, { serverUrl = it }, s.serverUrlLabel, keyboardType = KeyboardType.Uri)
+                    Spacer(Modifier.height(8.dp))
+                    MineSecondaryButton("Save server URL", onClick = { onUpdateServerUrl(serverUrl) }, modifier = Modifier.fillMaxWidth())
+
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                        MineTextField(fxText, { fxText = it }, s.fxRateLabel, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                        MinePrimaryButton(
+                            text = "Lock FX",
+                            onClick = { fxText.toDoubleOrNull()?.let(onUpdateFxRate) },
+                        )
+                    }
+                }
+            }
+
+            // Mine Company Profile
+            item {
+                MineCard {
+                    Text(s.companyProfileLabel, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    MineTextField(companyName, { companyName = it }, "Company name")
+                    Spacer(Modifier.height(8.dp))
+                    MineTextField(licenseNo, { licenseNo = it }, "MoMP license no.")
+                    Spacer(Modifier.height(8.dp))
+                    MineTextField(scaleId, { scaleId = it }, "Weighbridge device ID")
+                    Spacer(Modifier.height(12.dp))
+                    MinePrimaryButton(
+                        text = s.save,
+                        onClick = {
+                            onUpdateCompany(
+                                state.erp.appSettings.copy(
+                                    companyName = companyName,
+                                    mompLicenseNo = licenseNo,
+                                    scaleDeviceId = scaleId,
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            item {
+                MineDangerButton(
+                    text = s.signOut,
+                    icon = Icons.Rounded.Logout,
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}

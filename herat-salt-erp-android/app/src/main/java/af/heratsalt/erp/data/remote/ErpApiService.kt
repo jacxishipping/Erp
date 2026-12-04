@@ -1,0 +1,89 @@
+package af.heratsalt.erp.data.remote
+
+import af.heratsalt.erp.model.*
+import com.google.gson.annotations.SerializedName
+import retrofit2.Response
+import retrofit2.http.*
+
+data class LoginRequest(
+    val email: String,
+    val password: String,
+)
+
+data class LoginUserDto(
+    val id: String,
+    val fullName: String,
+    val role: UserRole,
+    val preferredLang: String? = "en",
+)
+
+data class LoginResponse(
+    val token: String,
+    val user: LoginUserDto,
+)
+
+data class TicketCreateRequest(
+    val ticket: WeighbridgeTicket,
+)
+
+data class VoidTicketRequest(
+    val action: String, // "REQUEST" | "APPROVE"
+    val reason: String? = null,
+)
+
+data class SyncBatchRequest(
+    val tickets: List<WeighbridgeTicket> = emptyList(),
+    val extractions: List<ExtractionLog> = emptyList(),
+    val attendance: List<AttendanceRecord> = emptyList(),
+    val hse: List<HseIncident> = emptyList(),
+)
+
+data class SyncBatchResponse(
+    val syncedTicketSyncIds: List<String> = emptyList(),
+    val syncedExtractionSyncIds: List<String> = emptyList(),
+    val syncedAttendanceSyncIds: List<String> = emptyList(),
+    val syncedHseSyncIds: List<String> = emptyList(),
+    val skipped: List<String> = emptyList(),
+)
+
+data class FxUpdateRequest(
+    val usdToAfn: Double,
+)
+
+data class GenericOkResponse(
+    val ok: Boolean = true,
+    val message: String? = null,
+    @SerializedName("error") val error: String? = null,
+)
+
+interface ErpApiService {
+    @POST("api/v1/auth/login")
+    suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @GET("api/v1/erp/state")
+    suspend fun fetchState(): Response<ErpServerState>
+
+    @PATCH("api/v1/erp/state")
+    suspend fun updateFxRate(@Body request: FxUpdateRequest): Response<Map<String, Double>>
+
+    @POST("api/v1/sync/batch")
+    suspend fun syncBatch(@Body request: SyncBatchRequest): Response<SyncBatchResponse>
+
+    @POST("api/v1/weighbridge/tickets")
+    suspend fun createTicket(@Body request: TicketCreateRequest): Response<Map<String, Any>>
+
+    @POST("api/v1/weighbridge/tickets/{id}/void")
+    suspend fun voidTicket(
+        @Path("id") ticketId: String,
+        @Body request: VoidTicketRequest,
+    ): Response<GenericOkResponse>
+
+    @POST("api/v1/extraction-logs")
+    suspend fun createExtractionLog(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, Any>>
+
+    @POST("api/v1/operations")
+    suspend fun runOperation(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<GenericOkResponse>
+
+    @GET("api/v1/health")
+    suspend fun health(): Response<Map<String, Any>>
+}

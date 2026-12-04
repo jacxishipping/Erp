@@ -1,0 +1,6 @@
+-keep class af.heratsalt.erp.model.** { *; }
+-keep class af.heratsalt.erp.data.remote.** { *; }
+-keep class af.heratsalt.erp.data.local.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-dontwarn com.google.zxing.**
