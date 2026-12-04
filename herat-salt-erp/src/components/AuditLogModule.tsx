@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Lock, ShieldCheck } from "lucide-react";
+import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { AuditLogEntry, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -75,14 +76,17 @@ export function AuditLogModule({ t, role, logs }: AuditLogModuleProps) {
                 )}
               </div>
               <div className="pb-3.5 min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-                  <span className={`badge ${tone.badge} mono`}>
-                    {t.audit.actions[entry.action] ?? entry.action}
-                  </span>
-                  <span className="code-tag">{entry.recordRef}</span>
-                  <span style={{ color: "var(--text-primary)" }}>
-                    {entry.summary}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`badge ${tone.badge} mono`}>
+                      {t.audit.actions[entry.action] ?? entry.action}
+                    </span>
+                    <span className="code-tag">{entry.recordRef}</span>
+                    <span style={{ color: "var(--text-primary)" }}>
+                      {entry.summary}
+                    </span>
+                  </div>
+                  <AdminInlineActions entity="auditLogs" record={entry as unknown as Record<string, unknown>} />
                 </div>
                 <div
                   className="text-[11px] mono mt-1.5"

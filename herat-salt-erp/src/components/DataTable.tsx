@@ -6,6 +6,8 @@ import type { LangCode } from "@/types/erp";
 import { activeTableFilters, paginateTableRows, selectTableRows, tableCsv, tableExportData, tableNumber, type ColumnFilter, type TableCell, type TableColumn, type TableRow, type TableValue, type TableView } from "@/lib/data-table";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { applyTranslationOverrides } from "@/lib/runtime-translations";
+import { AdminInlineActions, useAdminCrud } from "@/components/AdminCrudContext";
+import { TABLE_ID_TO_ADMIN_ENTITY, type AdminEntity } from "@/lib/admin-schema";
 
 export const DataTableLocale = createContext<LangCode>("en");
 export const DataTableTranslationOverrides = createContext<Record<string, string>>({});
@@ -37,6 +39,7 @@ interface DataTableProps {
   dateColumns?: readonly number[];
   actionColumns?: readonly number[];
   filterColumns?: readonly number[];
+  adminEntity?: AdminEntity;
 }
 
 const NO_COLUMNS: readonly number[] = [];
@@ -97,9 +100,12 @@ function downloadFile(content: BlobPart, filename: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function DataTable({ tableId, name, children, className = "", numericColumns = NO_COLUMNS, dateColumns = NO_COLUMNS, actionColumns = NO_COLUMNS, filterColumns }: DataTableProps) {
+export function DataTable({ tableId, name, children, className = "", numericColumns = NO_COLUMNS, dateColumns = NO_COLUMNS, actionColumns = NO_COLUMNS, filterColumns, adminEntity }: DataTableProps) {
   const lang = useContext(DataTableLocale);
   const overrides = useContext(DataTableTranslationOverrides);
+  const admin = useAdminCrud();
+  const resolvedAdminEntity = adminEntity ?? TABLE_ID_TO_ADMIN_ENTITY[tableId];
+  const showAdminCol = Boolean(admin?.isAdmin && resolvedAdminEntity);
   const labels = applyTranslationOverrides(DATA_TABLE_LABELS[lang], overrides);
   const instance = useId();
   const id = `${tableId}-${instance}`;
@@ -219,11 +225,21 @@ export function DataTable({ tableId, name, children, className = "", numericColu
               const Icon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
               return cloneElement(headers[column.index], { key: column.id, scope: "col", "aria-sort": column.action ? undefined : sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none" }, column.action ? headers[column.index].props.children || labels.actions : <button type="button" className="dt-sort" aria-label={`${column.label}: ${!sorted ? labels.ascending : sorted === "asc" ? labels.descending : labels.unsorted}`} onClick={() => { setSort(!sorted ? { columnId: column.id, direction: "asc" } : sorted === "asc" ? { columnId: column.id, direction: "desc" } : null); setPage(0); }}><span>{headers[column.index].props.children}</span><Icon size={13} aria-hidden="true" /></button>);
             }),
+            ...(showAdminCol ? [<th key="admin-actions" scope="col" className="text-end">{labels.actions}</th>] : []),
           ]))}
-          {cloneElement(body, {}, paginated.rows.length ? paginated.rows.map((row) => cloneElement(row.element, { key: row.id, className: `${row.element.props.className || ""} ${selected.has(row.id) ? "dt-row-selected" : ""}` }, [
-            <td key="selection" className="dt-select"><input type="checkbox" aria-label={`${labels.selectRow}: ${row.cells[0].text}`} checked={selected.has(row.id)} onChange={() => setSelected((current) => { const next = new Set(current); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; })} /></td>,
-            ...visibleColumns.map((column) => cloneElement(row.elements[column.index], { key: column.id })),
-          ])) : <tr><td className="dt-empty" colSpan={visibleColumns.length + 1}>{rows.length ? labels.noMatches : labels.noRecords}</td></tr>)}
+          {cloneElement(body, {}, paginated.rows.length ? paginated.rows.map((row) => {
+            const rawKey = row.id.startsWith(".$") ? row.id.slice(2) : row.id;
+            const adminRecord = showAdminCol && resolvedAdminEntity ? admin?.findRecord(resolvedAdminEntity, rawKey) : undefined;
+            return cloneElement(row.element, { key: row.id, className: `${row.element.props.className || ""} ${selected.has(row.id) ? "dt-row-selected" : ""}` }, [
+              <td key="selection" className="dt-select"><input type="checkbox" aria-label={`${labels.selectRow}: ${row.cells[0].text}`} checked={selected.has(row.id)} onChange={() => setSelected((current) => { const next = new Set(current); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next; })} /></td>,
+              ...visibleColumns.map((column) => cloneElement(row.elements[column.index], { key: column.id })),
+              ...(showAdminCol && resolvedAdminEntity ? [
+                <td key="admin-actions" className="text-end whitespace-nowrap">
+                  {adminRecord ? <AdminInlineActions entity={resolvedAdminEntity} record={adminRecord} /> : null}
+                </td>,
+              ] : []),
+            ]);
+          }) : <tr><td className="dt-empty" colSpan={visibleColumns.length + 1 + (showAdminCol ? 1 : 0)}>{rows.length ? labels.noMatches : labels.noRecords}</td></tr>)}
         </table>
       </div>
       <div className="dt-footer">

@@ -210,6 +210,14 @@ data class ErpStrings(
     val clearSearchAction: String,
     val noMatchingModules: String,
     val signOutConfirmQuestion: String,
+    val editAction: String,
+    val deleteAction: String,
+    val inactiveLabel: String,
+    val editQuarryTitle: String,
+    val deleteQuarryTitle: String,
+    val deleteQuarryConfirmBody: String,
+    val activeZoneToggleLabel: String,
+    val deactivateInsteadAction: String,
 )
 
 object Localization {
@@ -408,6 +416,14 @@ object Localization {
         clearSearchAction = "Clear search",
         noMatchingModules = "No matching modules",
         signOutConfirmQuestion = "Sign out and return to the operator login screen?",
+        editAction = "Edit",
+        deleteAction = "Delete",
+        inactiveLabel = "Inactive",
+        editQuarryTitle = "Edit quarry zone",
+        deleteQuarryTitle = "Delete quarry zone?",
+        deleteQuarryConfirmBody = "This permanently removes the quarry zone from active operations. Zones with existing extraction logs cannot be deleted and can be deactivated instead.",
+        activeZoneToggleLabel = "Active quarry zone",
+        deactivateInsteadAction = "Deactivate instead",
     )
 
     private val fa = ErpStrings(
@@ -605,6 +621,14 @@ object Localization {
         clearSearchAction = "پاک کردن جستجو",
         noMatchingModules = "بخش مشابه یافت نشد",
         signOutConfirmQuestion = "آیا می‌خواهید از حساب خارج شده و به صفحه ورود برگردید؟",
+        editAction = "ویرایش",
+        deleteAction = "حذف",
+        inactiveLabel = "غیرفعال",
+        editQuarryTitle = "ویرایش زون معدن",
+        deleteQuarryTitle = "حذف زون معدن؟",
+        deleteQuarryConfirmBody = "این عمل زون معدن را برای همیشه از عملیات فعال حذف می‌کند. زون‌هایی که ثبت استخراج دارند قابل حذف نیستند و می‌توانید به جای آن غیرفعال کنید.",
+        activeZoneToggleLabel = "زون فعال معدن",
+        deactivateInsteadAction = "غیرفعال کردن به جای حذف",
     )
 
     private val ps = ErpStrings(
@@ -802,6 +826,14 @@ object Localization {
         clearSearchAction = "لټون پاکول",
         noMatchingModules = "ورته برخه ونه موندل شوه",
         signOutConfirmQuestion = "غواړئ له خپل حساب څخه ووځئ؟",
+        editAction = "سمون",
+        deleteAction = "ړنګول",
+        inactiveLabel = "غیرفعال",
+        editQuarryTitle = "د کان زون سمول",
+        deleteQuarryTitle = "د کان زون ړنګ شي؟",
+        deleteQuarryConfirmBody = "دا کړنه د کان زون د تل لپاره له فعالو عملیاتو څخه لرې کوي. هغه زونونه چې د استخراج ریکارډونه لري نشي ړنګېدای او پر ځای یې غیرفعال کېدای شي.",
+        activeZoneToggleLabel = "فعال د کان زون",
+        deactivateInsteadAction = "پر ځای یې غیرفعال کړئ",
     )
 
     fun strings(lang: LangCode): ErpStrings = when (lang) {

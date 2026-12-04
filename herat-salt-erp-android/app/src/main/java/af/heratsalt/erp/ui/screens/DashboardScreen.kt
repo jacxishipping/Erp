@@ -27,7 +27,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import af.heratsalt.erp.i18n.Localization
+import af.heratsalt.erp.model.MineZone
 import af.heratsalt.erp.model.TicketStatus
+import af.heratsalt.erp.model.UserRole
 import af.heratsalt.erp.ui.components.*
 import af.heratsalt.erp.ui.theme.LocalMineColors
 import af.heratsalt.erp.ui.theme.MonoDataStyle
@@ -42,13 +44,19 @@ fun DashboardScreen(
     onQuickScanQr: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenZones: () -> Unit,
+    onUpdateQuarry: (MineZone, (Result<MineZone>) -> Unit) -> Unit = { _, cb -> cb(Result.failure(UnsupportedOperationException())) },
+    onDeleteQuarry: (MineZone, (Result<String>) -> Unit) -> Unit = { _, cb -> cb(Result.failure(UnsupportedOperationException())) },
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
     val erp = state.erp
+    val canManageZones = state.session?.role == UserRole.MINE_OWNER
+    val activeZones = remember(erp.zones) { erp.zones.filter { it.isActive } }
+    var editingZone by remember { mutableStateOf<MineZone?>(null) }
+    var deletingZone by remember { mutableStateOf<MineZone?>(null) }
 
-    val extractedTodayMt = erp.zones.sumOf { it.todayExtractedMt }
-    val targetTodayMt = erp.zones.sumOf { it.dailyTargetMt }.coerceAtLeast(1.0)
+    val extractedTodayMt = activeZones.sumOf { it.todayExtractedMt }
+    val targetTodayMt = activeZones.sumOf { it.dailyTargetMt }.coerceAtLeast(1.0)
     val totalStockMt = erp.warehouseStock.sumOf { it.quantityMt }
     val activeTickets = erp.weighbridgeTickets.filter { it.status == TicketStatus.ACTIVE }
     val dispatchedMt = activeTickets.sumOf { it.netWeightMt }
@@ -188,56 +196,92 @@ fun DashboardScreen(
         item {
             MineSectionHeader(
                 title = s.activeZones,
-                trailingText = if (serviceDueCount > 0) "$serviceDueCount fleet due" else "${erp.zones.size} active",
+                trailingText = if (serviceDueCount > 0) "$serviceDueCount fleet due" else "${activeZones.size} active",
                 onTrailingClick = onOpenZones,
             )
             Spacer(Modifier.height(10.dp))
-            MineCard {
-                erp.zones.forEachIndexed { idx, zone ->
-                    val ratio = (zone.todayExtractedMt / zone.dailyTargetMt.coerceAtLeast(1.0)).toFloat()
-                    val pct = (ratio * 100).toInt()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                MineCodeTag(zone.code)
+            if (activeZones.isEmpty()) {
+                MineEmptyState(
+                    title = "No active mine zones",
+                    subtitle = "Open Extraction or sync with the server to manage Ghoryan & Kuhsan pits.",
+                    icon = Icons.Rounded.Terrain,
+                )
+            } else {
+                MineCard {
+                    activeZones.forEachIndexed { idx, zone ->
+                        val ratio = (zone.todayExtractedMt / zone.dailyTargetMt.coerceAtLeast(1.0)).toFloat()
+                        val pct = (ratio * 100).toInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    MineCodeTag(zone.code)
+                                    Text(
+                                        zone.localizedName(state.lang),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
                                 Text(
-                                    zone.localizedName(state.lang),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = c.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    "${zone.region} · ${zone.zoneType} · $pct%",
+                                    style = MonoMetaStyle,
+                                    color = c.textMuted,
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                "${zone.region} · ${zone.zoneType} · $pct%",
-                                style = MonoMetaStyle,
-                                color = c.textMuted,
-                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "${Localization.formatMt(zone.todayExtractedMt)} / ${zone.dailyTargetMt.toInt()}",
+                                    style = MonoDataStyle,
+                                    color = c.accent,
+                                )
+                                if (canManageZones) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        IconButton(
+                                            onClick = { editingZone = zone },
+                                            modifier = Modifier.size(30.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "${s.editAction} ${zone.code}",
+                                                tint = c.accent,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { deletingZone = zone },
+                                            modifier = Modifier.size(30.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "${s.deleteAction} ${zone.code}",
+                                                tint = c.negative,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "${Localization.formatMt(zone.todayExtractedMt)} / ${zone.dailyTargetMt.toInt()}",
-                            style = MonoDataStyle,
-                            color = c.accent,
+                        Spacer(Modifier.height(8.dp))
+                        MineProgressBar(
+                            progress = ratio,
+                            color = if (ratio >= 0.85f) c.positive else c.accent,
                         )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    MineProgressBar(
-                        progress = ratio,
-                        color = if (ratio >= 0.85f) c.positive else c.accent,
-                    )
-                    if (idx < erp.zones.lastIndex) {
-                        Spacer(Modifier.height(14.dp))
-                        HorizontalDivider(color = c.borderHair)
-                        Spacer(Modifier.height(14.dp))
+                        if (idx < activeZones.lastIndex) {
+                            Spacer(Modifier.height(14.dp))
+                            HorizontalDivider(color = c.borderHair)
+                            Spacer(Modifier.height(14.dp))
+                        }
                     }
                 }
             }
@@ -380,6 +424,25 @@ fun DashboardScreen(
                 Text("${log.actorName} · ${log.tableName}", style = MonoMetaStyle, color = c.textSecondary)
             }
         }
+    }
+
+    editingZone?.let { zone ->
+        EditQuarryDialog(
+            zone = zone,
+            lang = state.lang,
+            onDismiss = { editingZone = null },
+            onSave = onUpdateQuarry,
+        )
+    }
+
+    deletingZone?.let { zone ->
+        DeleteQuarryConfirmationDialog(
+            zone = zone,
+            lang = state.lang,
+            onDismiss = { deletingZone = null },
+            onConfirmDelete = onDeleteQuarry,
+            onDeactivateInstead = onUpdateQuarry,
+        )
     }
 }
 

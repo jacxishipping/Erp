@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { Copy, Download, FileText, Landmark, Lock, MessageCircle, Plus, Printer, Wallet, X } from "lucide-react";
 import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, LangCode, MompRoyaltyAssessment, TonnageContract, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -268,7 +269,10 @@ export function FinanceSalesModule({
             <div key={c.id} className="surface surface-lift p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="code-tag">{c.code}</span>
-                <span className="text-[11px] font-medium" style={{ color: "var(--accent)" }}>{t2.finance.customerTypes[c.customerType]}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-medium" style={{ color: "var(--accent)" }}>{t2.finance.customerTypes[c.customerType]}</span>
+                  <AdminInlineActions entity="customers" record={c as unknown as Record<string, unknown>} />
+                </div>
               </div>
               <h4 className="text-sm font-semibold">{c.companyName}</h4>
               <div className="flex justify-between gap-2 text-xs tnum" style={{ color: "var(--text-secondary)" }}>
@@ -385,7 +389,10 @@ export function FinanceSalesModule({
                 <div key={c.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium">{c.customerName}</span>
-                    <span className="code-tag">{c.contractCode}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="code-tag">{c.contractCode}</span>
+                      <AdminInlineActions entity="contracts" record={c as unknown as Record<string, unknown>} />
+                    </div>
                   </div>
                   <div className="flex justify-between gap-2 text-[11px] mono" style={{ color: "var(--text-muted)" }}>
                     <span>{c.deliveredMt} / {c.contractedMt} {t.common.mt} ({t.grades[c.saltGrade]})</span>
@@ -438,6 +445,7 @@ export function FinanceSalesModule({
                         {t2.finance.settleBalance}
                       </button>
                     )}
+                    <AdminInlineActions entity="invoices" record={inv as unknown as Record<string, unknown>} />
                   </div>
                 </div>
               );

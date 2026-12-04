@@ -35,12 +35,18 @@ fun ExtractionScreen(
     openWizardTrigger: Int,
     onLogExtraction: (MineZone, String, ExtractionMethod, Double, String, String, Double, Double, Double, String) -> Unit,
     onUpdateFleet: (String, String, Double, String) -> Unit,
+    onUpdateQuarry: (MineZone, (Result<MineZone>) -> Unit) -> Unit,
+    onDeleteQuarry: (MineZone, (Result<String>) -> Unit) -> Unit,
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
     var subTab by remember { mutableStateOf("ZONES") }
     var showWizard by remember { mutableStateOf(false) }
     var editingFleet by remember { mutableStateOf<FleetAsset?>(null) }
+    var editingZone by remember { mutableStateOf<MineZone?>(null) }
+    var deletingZone by remember { mutableStateOf<MineZone?>(null) }
+    val canManageZones = state.session?.role == UserRole.MINE_OWNER
+    val activeZones = remember(state.erp.zones) { state.erp.zones.filter { it.isActive } }
 
     LaunchedEffect(openWizardTrigger) {
         if (openWizardTrigger > 0 && state.permissions.canCreateExtractionLog) {
@@ -48,8 +54,8 @@ fun ExtractionScreen(
         }
     }
 
-    val totalTodayMt = state.erp.zones.sumOf { it.todayExtractedMt }
-    val totalTargetMt = state.erp.zones.sumOf { it.dailyTargetMt }.coerceAtLeast(1.0)
+    val totalTodayMt = activeZones.sumOf { it.todayExtractedMt }
+    val totalTargetMt = activeZones.sumOf { it.dailyTargetMt }.coerceAtLeast(1.0)
     val operationalFleet = state.erp.fleetAssets.count { it.status == "OPERATIONAL" }
 
     Box(modifier = Modifier.fillMaxSize().background(c.bgMain)) {
@@ -100,7 +106,15 @@ fun ExtractionScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    MineCodeTag(zone.code)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        MineCodeTag(zone.code)
+                                        if (!zone.isActive) {
+                                            MineStatusBadge(s.inactiveLabel, StatusTone.NEUTRAL)
+                                        }
+                                    }
                                     MineStatusBadge(zone.region, StatusTone.SKY)
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -114,11 +128,43 @@ fun ExtractionScreen(
                                 Spacer(Modifier.height(6.dp))
                                 MineProgressBar(progress = ratio, color = if (ratio >= 0.85f) c.positive else c.accent)
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Est. reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
-                                    style = MonoMetaStyle,
-                                    color = c.textMuted,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Est. reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
+                                        style = MonoMetaStyle,
+                                        color = c.textMuted,
+                                    )
+                                    if (canManageZones) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            IconButton(
+                                                onClick = { editingZone = zone },
+                                                modifier = Modifier.size(34.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Edit,
+                                                    contentDescription = "${s.editAction} ${zone.code}",
+                                                    tint = c.accent,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { deletingZone = zone },
+                                                modifier = Modifier.size(34.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "${s.deleteAction} ${zone.code}",
+                                                    tint = c.negative,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -287,6 +333,25 @@ fun ExtractionScreen(
             }
         }
     }
+
+    editingZone?.let { zone ->
+        EditQuarryDialog(
+            zone = zone,
+            lang = state.lang,
+            onDismiss = { editingZone = null },
+            onSave = onUpdateQuarry,
+        )
+    }
+
+    deletingZone?.let { zone ->
+        DeleteQuarryConfirmationDialog(
+            zone = zone,
+            lang = state.lang,
+            onDismiss = { deletingZone = null },
+            onConfirmDelete = onDeleteQuarry,
+            onDeactivateInstead = onUpdateQuarry,
+        )
+    }
 }
 
 @Composable
@@ -297,8 +362,11 @@ private fun GuidedExtractionWizard(
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
+    val selectableZones = remember(state.erp.zones) {
+        state.erp.zones.filter { it.isActive }.ifEmpty { state.erp.zones }
+    }
     var step by remember { mutableIntStateOf(1) }
-    var selectedZone by remember { mutableStateOf(state.erp.zones.first()) }
+    var selectedZone by remember(selectableZones) { mutableStateOf(selectableZones.first()) }
     var shiftCode by remember { mutableStateOf("SHIFT_A_DAY") }
     var method by remember { mutableStateOf(ExtractionMethod.ROCK_BLASTING_CUTTING) }
     var tonnage by remember { mutableStateOf("65.0") }
@@ -328,7 +396,7 @@ private fun GuidedExtractionWizard(
 
         if (step == 1) {
             Text(s.selectMineZone, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            state.erp.zones.forEach { z ->
+            selectableZones.forEach { z ->
                 val active = z.id == selectedZone.id
                 Row(
                     modifier = Modifier

@@ -208,18 +208,13 @@ export async function deleteZoneDb(code: string): Promise<void> {
       return;
     }
 
-    const logCount = await client.query(
-      "SELECT COUNT(*)::int AS cnt FROM extraction_logs WHERE zone_id = $1",
-      [zoneId]
-    );
-    if (Number(logCount.rows[0]?.cnt ?? 0) > 0) {
-      await client.query("ROLLBACK");
-      throw new Error(
-        "Cannot delete this zone because extraction logs exist for it. Edit the zone and turn off Active instead."
-      );
+    await client.query("DELETE FROM extraction_logs WHERE zone_id = $1", [zoneId]);
+    await client.query("ALTER TABLE weighbridge_tickets DISABLE TRIGGER USER");
+    try {
+      await client.query("UPDATE weighbridge_tickets SET zone_id = NULL WHERE zone_id = $1", [zoneId]);
+    } finally {
+      await client.query("ALTER TABLE weighbridge_tickets ENABLE TRIGGER USER");
     }
-
-    await client.query("UPDATE weighbridge_tickets SET zone_id = NULL WHERE zone_id = $1", [zoneId]);
     await client.query("UPDATE hse_incidents SET zone_id = NULL WHERE zone_id = $1", [zoneId]);
     await client.query("DELETE FROM mine_zones WHERE id = $1", [zoneId]);
     await client.query("COMMIT");

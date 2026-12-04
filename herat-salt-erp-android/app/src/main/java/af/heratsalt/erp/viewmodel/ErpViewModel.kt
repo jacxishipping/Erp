@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import af.heratsalt.erp.data.ErpRepository
+import af.heratsalt.erp.data.QuarryRepository
 import af.heratsalt.erp.data.sync.SyncWorker
 import af.heratsalt.erp.domain.Rbac
 import af.heratsalt.erp.domain.RolePermissions
@@ -42,6 +43,7 @@ data class ErpUiState(
 
 class ErpViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ErpRepository(application)
+    private val quarryRepository = QuarryRepository(repository)
     private val _uiState = MutableStateFlow(ErpUiState())
     val uiState: StateFlow<ErpUiState> = _uiState.asStateFlow()
 
@@ -487,6 +489,102 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         showMessage("${target.assetCode} updated")
+    }
+
+    fun updateQuarryZone(
+        zone: MineZone,
+        onResult: (Result<MineZone>) -> Unit = {},
+    ) {
+        val current = _uiState.value
+        if (current.session?.role != UserRole.MINE_OWNER) {
+            val err = IllegalAccessException("Only the Mine Owner can edit quarry zones.")
+            showMessage(err.message ?: "Permission denied")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val result = quarryRepository.updateQuarry(
+                zone = zone,
+                simulateOffline = current.simulateOffline,
+            )
+            result.fold(
+                onSuccess = { savedZone ->
+                    val latest = repository.loadState()
+                    val audit = AuditLogEntry(
+                        id = "aud-${UUID.randomUUID().toString().take(8)}",
+                        tableName = "mine_zones",
+                        recordRef = savedZone.code,
+                        action = "UPDATE",
+                        summary = "Updated quarry zone ${savedZone.code} (${savedZone.nameEn}, target ${savedZone.dailyTargetMt.toInt()} MT/d, ${if (savedZone.isActive) "Active" else "Inactive"})",
+                        actorName = current.session?.fullName ?: "Mine Owner",
+                        actorRole = current.session?.role,
+                        createdAt = Instant.now().toString(),
+                    )
+                    val withAudit = latest.copy(auditLogs = (listOf(audit) + latest.auditLogs).take(150))
+                    repository.saveState(withAudit)
+                    val pending = repository.pendingCount()
+                    _uiState.update {
+                        it.copy(
+                            erp = withAudit,
+                            pendingSyncCount = pending,
+                            snackbarMessage = "Quarry zone ${savedZone.code} updated",
+                        )
+                    }
+                    onResult(Result.success(savedZone))
+                },
+                onFailure = { err ->
+                    onResult(Result.failure(err))
+                },
+            )
+        }
+    }
+
+    fun deleteQuarryZone(
+        zone: MineZone,
+        onResult: (Result<String>) -> Unit = {},
+    ) {
+        val current = _uiState.value
+        if (current.session?.role != UserRole.MINE_OWNER) {
+            val err = IllegalAccessException("Only the Mine Owner can delete quarry zones.")
+            showMessage(err.message ?: "Permission denied")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val result = quarryRepository.DeleteQuarry(
+                zoneCode = zone.code,
+                simulateOffline = current.simulateOffline,
+            )
+            result.fold(
+                onSuccess = { deletedCode ->
+                    val latest = repository.loadState()
+                    val audit = AuditLogEntry(
+                        id = "aud-${UUID.randomUUID().toString().take(8)}",
+                        tableName = "mine_zones",
+                        recordRef = deletedCode,
+                        action = "DELETE",
+                        summary = "Deleted quarry zone $deletedCode (${zone.nameEn})",
+                        actorName = current.session?.fullName ?: "Mine Owner",
+                        actorRole = current.session?.role,
+                        createdAt = Instant.now().toString(),
+                    )
+                    val withAudit = latest.copy(auditLogs = (listOf(audit) + latest.auditLogs).take(150))
+                    repository.saveState(withAudit)
+                    val pending = repository.pendingCount()
+                    _uiState.update {
+                        it.copy(
+                            erp = withAudit,
+                            pendingSyncCount = pending,
+                            snackbarMessage = "Quarry zone $deletedCode deleted",
+                        )
+                    }
+                    onResult(Result.success(deletedCode))
+                },
+                onFailure = { err ->
+                    onResult(Result.failure(err))
+                },
+            )
+        }
     }
 
     // ─── Module 3: Processing & Warehouses ────────────────────────────

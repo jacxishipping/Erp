@@ -56,6 +56,36 @@ data class GenericOkResponse(
     @SerializedName("error") val error: String? = null,
 )
 
+data class SaveZoneSettingsRequest(
+    val section: String = "zone",
+    val code: String,
+    val region: String,
+    val nameEn: String,
+    val nameFa: String,
+    val namePs: String,
+    val zoneType: String,
+    val gpsCoords: String,
+    val estimatedReservesMt: Double,
+    val dailyTargetMt: Double,
+    val isActive: Boolean = true,
+)
+
+data class SaveZoneSettingsResponse(
+    val zone: MineZone? = null,
+    @SerializedName("error") val error: String? = null,
+)
+
+data class DeleteZoneSettingsRequest(
+    val section: String = "delete_zone",
+    val code: String,
+)
+
+data class DeleteZoneSettingsResponse(
+    val deleted: Boolean = false,
+    val code: String? = null,
+    @SerializedName("error") val error: String? = null,
+)
+
 interface ErpApiService {
     @POST("api/v1/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
@@ -83,6 +113,12 @@ interface ErpApiService {
 
     @POST("api/v1/operations")
     suspend fun runOperation(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<GenericOkResponse>
+
+    @POST("api/v1/settings")
+    suspend fun saveZoneSettings(@Body request: SaveZoneSettingsRequest): Response<SaveZoneSettingsResponse>
+
+    @POST("api/v1/settings")
+    suspend fun deleteZoneSettings(@Body request: DeleteZoneSettingsRequest): Response<DeleteZoneSettingsResponse>
 
     @GET("api/v1/health")
     suspend fun health(): Response<Map<String, Any>>

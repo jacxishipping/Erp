@@ -297,6 +297,8 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                                 onQuickScanQr = { showQrScanner = true },
                                 onSyncNow = viewModel::syncNow,
                                 onOpenZones = { activeTab = RootTab.EXTRACTION },
+                                onUpdateQuarry = viewModel::updateQuarryZone,
+                                onDeleteQuarry = viewModel::deleteQuarryZone,
                             )
                             RootTab.WEIGHBRIDGE -> WeighbridgeScreen(
                                 state = state,
@@ -311,6 +313,8 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                                 openWizardTrigger = extractionWizardTrigger,
                                 onLogExtraction = viewModel::logExtraction,
                                 onUpdateFleet = viewModel::updateFleetAsset,
+                                onUpdateQuarry = viewModel::updateQuarryZone,
+                                onDeleteQuarry = viewModel::deleteQuarryZone,
                             )
                             RootTab.FINANCE -> FinanceSalesScreen(
                                 state = state,

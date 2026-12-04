@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
 import { AttendanceRecord, CurrencyCode, EmployeePayrollRecord, HseIncident, LangCode, MineZone, PpeIssuance, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -155,6 +156,7 @@ export function HrHseModule({
               <div className="text-xs flex items-center gap-2 shrink-0 mono" style={{ color: "var(--text-muted)" }}>
                 <ShieldAlert className="h-3.5 w-3.5" style={{ color: inc.ppeCompliant ? "var(--green)" : "var(--amber)" }} />
                 <span>{t2.hrHse.ppeCompliant}: {inc.ppeCompliant ? t2.hrHse.ppeStatuses.compliant : t2.hrHse.ppeStatuses.alert} · {new Date(inc.reportedAt).toLocaleTimeString()}</span>
+                <AdminInlineActions entity="hseIncidents" record={inc as unknown as Record<string, unknown>} />
               </div>
             </div>
           ))}
@@ -216,9 +218,12 @@ export function HrHseModule({
                   <span className="font-medium">{a.fullName}</span>
                   <span className="block mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{a.employeeCode} · {t2.hrHse.attendanceMethods[a.method]}</span>
                 </div>
-                <span className={a.syncState === "SYNCED" ? "status-dot green text-[11px]" : "status-dot amber text-[11px]"}>
-                  {t2.hrHse.attendanceStatuses[a.status]} ({t2.hrHse.syncStates[a.syncState]})
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={a.syncState === "SYNCED" ? "status-dot green text-[11px]" : "status-dot amber text-[11px]"}>
+                    {t2.hrHse.attendanceStatuses[a.status]} ({t2.hrHse.syncStates[a.syncState]})
+                  </span>
+                  <AdminInlineActions entity="attendanceRecords" record={a as unknown as Record<string, unknown>} />
+                </div>
               </div>
             ))}
             {attendanceRecords.length === 0 ? <p className="empty-state">{t2.hrHse.emptyAttendance}</p> : null}
@@ -271,7 +276,13 @@ export function HrHseModule({
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {ppeIssuances.map((p) => (
               <div key={p.id} className="py-2.5 text-xs space-y-0.5">
-                <div className="flex justify-between gap-2"><span className="font-medium">{p.fullName}</span><span className="mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{p.issuedDate}</span></div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{p.fullName}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>{p.issuedDate}</span>
+                    <AdminInlineActions entity="ppeIssuances" record={p as unknown as Record<string, unknown>} />
+                  </div>
+                </div>
                 <div style={{ color: "var(--text-secondary)" }}>{p.items}</div>
               </div>
             ))}

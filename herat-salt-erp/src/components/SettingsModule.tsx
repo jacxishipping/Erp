@@ -11,6 +11,7 @@ import { UI_TEXT } from "@/lib/ui-text";
 import { EASY_UX } from "@/lib/easy-ux";
 import { Database, Download, FileSpreadsheet, Lock, Plus, Trash2 } from "lucide-react";
 import { ZoneFormModal } from "@/components/ZoneFormModal";
+import { useAdminCrud } from "@/components/AdminCrudContext";
 import {
   AppSettings,
   CustomerAccount,
@@ -44,6 +45,7 @@ interface SettingsModuleProps {
   onChanged: () => Promise<void>;
   onDownloadBackup?: () => void;
   onExportExcel?: () => void;
+  dataRevision?: number;
 }
 
 const ROLES: UserRole[] = [
@@ -55,9 +57,10 @@ const ROLES: UserRole[] = [
   "HSE_COMPLIANCE_OFFICER",
 ];
 
-export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged, onDownloadBackup, onExportExcel }: SettingsModuleProps) {
+export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged, onDownloadBackup, onExportExcel, dataRevision = 0 }: SettingsModuleProps) {
   const labels = t2.settings;
   const ux = EASY_UX[lang];
+  const admin = useAdminCrud();
   const loadFailed = labels.loadFailed;
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -93,7 +96,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
     return () => {
       cancel = true;
     };
-  }, [role, loadSettings, loadFailed]);
+  }, [role, loadSettings, loadFailed, dataRevision]);
 
   async function commit(body: Record<string, unknown>, success: string) {
     if (inFlight.current) return false;
@@ -157,6 +160,39 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
       {busy && <div role="status" className="alert-banner text-xs" style={{ color: "var(--text-secondary)" }}>{ui.saving}</div>}
       <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
+      {admin?.isAdmin && (
+        <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 max-w-xl">
+            <h3 className="section-heading flex items-center gap-2">
+              <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+              {lang === "fa"
+                ? "مدیریت کامل داده‌های مدیر"
+                : lang === "ps"
+                  ? "د مدیر بشپړ ډېټا کنټرول"
+                  : "Admin Master Data Control"}
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {lang === "fa"
+                ? "ویرایش و حذف مستقیم تمام ریکاردهای ERP (ساحات، کانته، استخراج، مالی، انبار، مصارف، پرسونل، کاربران و گزارش تفتیش)."
+                : lang === "ps"
+                  ? "د ټولو ERP ریکارډونو مستقیم سمون او حذف (ساحې، کانټه، استخراج، مالي، انبار، لګښتونه، کارکوونکي، کاروونکي او تفتیش)."
+                  : "Edit or delete any record across all 27 ERP collections including zones, tickets, extraction logs, inventory, finance, payroll, users, and audit logs."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => admin.openManager("zones")}
+            className="btn btn-primary text-xs shrink-0"
+          >
+            <Database className="h-3.5 w-3.5" />
+            {lang === "fa"
+              ? "باز کردن مدیریت داده‌ها"
+              : lang === "ps"
+                ? "د ډېټا مدیر خلاص کړئ"
+                : "Open Admin Data Manager"}
+          </button>
+        </section>
+      )}
       {(onDownloadBackup || onExportExcel) && (
         <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-xl">
@@ -268,8 +304,10 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
           <WarehouseEditor
             key={warehouse.code + JSON.stringify(warehouse)}
             labels={labels}
+            lang={lang}
             warehouse={warehouse}
             onSave={(next) => commit({ section: "warehouse", ...next }, formatTranslationTemplate(labels.warehouseSaved, { code: next.code }))}
+            onDelete={admin?.isAdmin ? () => admin.openDelete("warehouses", warehouse as unknown as Record<string, unknown>) : undefined}
           />
         ))}
         {snapshot.warehouses.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noWarehouses}</p> : null}
@@ -283,9 +321,11 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
           <CustomerEditor
             key={customer.code + JSON.stringify(customer)}
             labels={labels}
+            lang={lang}
             customerTypes={t2.finance.customerTypes}
             customer={customer}
             onSave={(next) => commit({ section: "customer", ...next }, formatTranslationTemplate(labels.buyerSaved, { name: next.companyName }))}
+            onDelete={admin?.isAdmin ? () => admin.openDelete("customers", customer as unknown as Record<string, unknown>) : undefined}
           />
         ))}
         {snapshot.customers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noBuyers}</p> : null}
@@ -316,9 +356,11 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
           <OperatorEditor
             key={operator.email + JSON.stringify(operator)}
             labels={labels}
+            lang={lang}
             roles={t.roles}
             operator={operator}
             onSave={(next) => commit({ section: "operator", ...next }, labels.operatorSaved)}
+            onDelete={admin?.isAdmin ? () => admin.openDelete("operators", operator as unknown as Record<string, unknown>) : undefined}
           />
         ))}
         {snapshot.operators.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noOperators}</p> : null}
@@ -581,7 +623,7 @@ function ZoneEditor({
   );
 }
 
-function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void; labels: Phase2Dict["settings"] }) {
+function WarehouseEditor({ warehouse, onSave, onDelete, labels, lang }: { warehouse: Warehouse; onSave: (warehouse: Warehouse) => void; onDelete?: () => void; labels: Phase2Dict["settings"]; lang: LangCode }) {
   const [draft, setDraft] = useState(warehouse);
   return (
     <div className="surface p-5 space-y-3.5">
@@ -598,12 +640,20 @@ function WarehouseEditor({ warehouse, onSave, labels }: { warehouse: Warehouse; 
         />
         <Field label={labels.capacity} value={String(draft.capacityMt)} onChange={(value) => setDraft({ ...draft, capacityMt: Number(value) })} />
       </div>
-      <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveWarehouse}</button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveWarehouse}</button>
+        {onDelete && (
+          <button type="button" className="btn btn-danger text-xs" onClick={onDelete}>
+            <Trash2 className="h-3.5 w-3.5" />
+            {lang === "fa" ? "حذف گدام" : lang === "ps" ? "ګدام حذف کړئ" : "Delete Warehouse"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
-function CustomerEditor({ customer, onSave, labels, customerTypes }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void; labels: Phase2Dict["settings"]; customerTypes: Phase2Dict["finance"]["customerTypes"] }) {
+function CustomerEditor({ customer, onSave, onDelete, labels, lang, customerTypes }: { customer: CustomerAccount; onSave: (customer: CustomerAccount) => void; onDelete?: () => void; labels: Phase2Dict["settings"]; lang: LangCode; customerTypes: Phase2Dict["finance"]["customerTypes"] }) {
   const [draft, setDraft] = useState(customer);
   return (
     <div className="surface p-5 space-y-3.5">
@@ -626,7 +676,15 @@ function CustomerEditor({ customer, onSave, labels, customerTypes }: { customer:
         <Field label={labels.creditLimit} value={String(draft.creditLimitAfn)} onChange={(value) => setDraft({ ...draft, creditLimitAfn: Number(value) })} />
         <Field label={labels.outstanding} value={String(draft.outstandingAfn)} onChange={(value) => setDraft({ ...draft, outstandingAfn: Number(value) })} />
       </div>
-      <button className="btn" onClick={() => onSave(draft)}>{labels.saveBuyer}</button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button className="btn" onClick={() => onSave(draft)}>{labels.saveBuyer}</button>
+        {onDelete && (
+          <button type="button" className="btn btn-danger text-xs" onClick={onDelete}>
+            <Trash2 className="h-3.5 w-3.5" />
+            {lang === "fa" ? "حذف مشتری" : lang === "ps" ? "پېرودونکی حذف کړئ" : "Delete Buyer"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -634,12 +692,16 @@ function CustomerEditor({ customer, onSave, labels, customerTypes }: { customer:
 function OperatorEditor({
   operator,
   onSave,
+  onDelete,
   labels,
+  lang,
   roles,
 }: {
   operator: OperatorAccount;
   onSave: (operator: OperatorAccount & { password: string }) => void;
+  onDelete?: () => void;
   labels: Phase2Dict["settings"];
+  lang: LangCode;
   roles: TranslationDict["roles"];
 }) {
   const [draft, setDraft] = useState({ ...operator, password: "" });
@@ -650,12 +712,23 @@ function OperatorEditor({
       <Field label={labels.phone} value={draft.phone} onChange={(value) => setDraft({ ...draft, phone: value })} />
       <Select label={labels.role} value={draft.role} options={ROLES.map((value) => ({ value, label: roles[value] }))} onChange={(value) => setDraft({ ...draft, role: value as UserRole })} />
       <Field label={labels.newPassword} value={draft.password} onChange={(value) => setDraft({ ...draft, password: value })} />
-      <div className="flex items-center gap-3">
-        <label className="text-xs flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs flex items-center gap-1.5">
           <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
           {labels.active}
         </label>
         <button className="btn" onClick={() => onSave(draft)}>{labels.save}</button>
+        {onDelete && (
+          <button
+            type="button"
+            className="btn btn-danger py-1.5 px-2 text-xs"
+            onClick={onDelete}
+            title={lang === "fa" ? "حذف کاربر" : lang === "ps" ? "کاروونکی حذف کړئ" : "Delete user"}
+            aria-label={lang === "fa" ? "حذف کاربر" : lang === "ps" ? "کاروونکی حذف کړئ" : "Delete user"}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from "lucide-react";
 import { InventoryTransfer, LangCode, ProcessingBatch, SaltGrade, UserRole, Warehouse, WarehouseStockItem, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
@@ -127,9 +128,12 @@ export function ProcessingInventoryModule({
               <div key={wh.id} className="surface surface-lift p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="code-tag">{wh.code}</span>
-                  <span className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    {formatNumber(totalMt, 1)} / {formatNumber(wh.capacityMt, 0)} {t.common.mt} ({pct}%)
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      {formatNumber(totalMt, 1)} / {formatNumber(wh.capacityMt, 0)} {t.common.mt} ({pct}%)
+                    </span>
+                    <AdminInlineActions entity="warehouses" record={wh as unknown as Record<string, unknown>} />
+                  </div>
                 </div>
                 <p className="text-sm font-semibold">{name}</p>
                 <div className="progress-bar">
@@ -139,7 +143,10 @@ export function ProcessingInventoryModule({
                   {items.map((item) => (
                     <div key={`${item.warehouseId}-${item.saltGrade}`} className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate" style={{ color: "var(--text-secondary)" }}>{t.grades[item.saltGrade]}</span>
-                      <span className="mono font-semibold shrink-0">{formatNumber(item.quantityMt, 1)} {t.common.mt}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="mono font-semibold">{formatNumber(item.quantityMt, 1)} {t.common.mt}</span>
+                        <AdminInlineActions entity="warehouseStock" record={item as unknown as Record<string, unknown>} />
+                      </div>
                     </div>
                   ))}
                   {items.length === 0 ? <p className="text-xs" style={{ color: "var(--text-muted)" }}>—</p> : null}
@@ -199,7 +206,10 @@ export function ProcessingInventoryModule({
                 <span className="font-medium">{trf.type === "TRANSFER" ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}` : formatTranslationTemplate(t2.processing.shrinkageSummary, { warehouse: trf.fromWarehouseCode })}</span>
                 <span style={{ color: "var(--text-muted)" }}>({t.grades[trf.saltGrade]}) · {trf.reason}</span>
               </div>
-              <span className="mono font-semibold" style={{ color: "var(--amber)" }}>{trf.type === "TRANSFER" ? "" : "-"}{trf.quantityMt} {t.common.mt}</span>
+              <div className="flex items-center gap-2">
+                <span className="mono font-semibold" style={{ color: "var(--amber)" }}>{trf.type === "TRANSFER" ? "" : "-"}{trf.quantityMt} {t.common.mt}</span>
+                <AdminInlineActions entity="inventoryTransfers" record={trf as unknown as Record<string, unknown>} />
+              </div>
             </div>
           ))}
         </div>

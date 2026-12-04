@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardList,
+  Database,
   Factory,
   GripVertical,
   HardHat,
@@ -59,6 +60,7 @@ import {
   MineExpense,
   MineZone,
   MompRoyaltyAssessment,
+  OperatorAccount,
   PpeIssuance,
   ProcessingBatch,
   QcLabTest,
@@ -101,6 +103,9 @@ import { LoginModal } from "./LoginModal";
 import { UiLanguage, UiTextOverrides } from "./AsyncForm";
 import { applyTranslationOverrides, formatTranslationTemplate } from "@/lib/runtime-translations";
 import { CORE_SIMPLE_TABS, EASY_UX } from "@/lib/easy-ux";
+import { AdminCrudContext } from "./AdminCrudContext";
+import { AdminDataManagerModal, AdminDeleteModal, AdminEditModal } from "./AdminRecordModal";
+import { ADMIN_ENTITY_SPECS, getAdminRecordKey, type AdminEntity } from "@/lib/admin-schema";
 
 function subscribeOnlineStatus(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -282,6 +287,11 @@ export function ErpShell() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [ppeIssuances, setPpeIssuances] = useState<PpeIssuance[]>([]);
   const [hseIncidents, setHseIncidents] = useState<HseIncident[]>([]);
+  const [operators, setOperators] = useState<OperatorAccount[]>([]);
+  const [dataRevision, setDataRevision] = useState(0);
+  const [adminEditTarget, setAdminEditTarget] = useState<{ entity: AdminEntity; record: Record<string, unknown> } | null>(null);
+  const [adminDeleteTarget, setAdminDeleteTarget] = useState<{ entity: AdminEntity; record: Record<string, unknown> } | null>(null);
+  const [adminManagerEntity, setAdminManagerEntity] = useState<AdminEntity | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [isLoadingState, setIsLoadingState] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -384,6 +394,7 @@ export function ErpShell() {
       setMompRoyalties(data.mompRoyalties || []); setPayrollRecords(data.payrollRecords || []);
       if (data.translationCatalog) setTranslationCatalog(data.translationCatalog);
       setPpeIssuances(data.ppeIssuances || []);
+      setOperators(data.operators || []);
       setTickets([...pending.tickets, ...(data.weighbridgeTickets || [])]);
       setExtractionLogs([...pending.extractions, ...(data.extractionLogs || [])]);
       setAttendanceRecords([...pending.attendance, ...(data.attendanceRecords || [])]);
@@ -598,6 +609,7 @@ export function ErpShell() {
     const failure = await saveSettings({ section: "delete_zone", code });
     if (failure) throw new Error(failure);
     await loadErpState();
+    setDataRevision((n) => n + 1);
     showToast(
       lang === "fa"
         ? `ساحه ${code} حذف شد.`
@@ -606,6 +618,121 @@ export function ErpShell() {
           : `Deleted quarry zone ${code}.`
     );
   }, [saveSettings, loadErpState, showToast, lang]);
+
+  const handleAdminSave = useCallback(async (entity: AdminEntity, key: string, data: Record<string, unknown>) => {
+    const res = await fetch("/api/v1/admin/records", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ action: "update", entity, key, data }),
+    });
+    await responsePayload(res, "Failed to update record");
+    await loadErpState();
+    setDataRevision((n) => n + 1);
+    const label = ADMIN_ENTITY_SPECS[entity].labels[lang];
+    showToast(
+      lang === "fa"
+        ? `${label} به‌روزرسانی شد.`
+        : lang === "ps"
+          ? `${label} تازه شو.`
+          : `Updated ${label} (${key}).`
+    );
+  }, [authHeaders, loadErpState, showToast, lang]);
+
+  const handleAdminDelete = useCallback(async (entity: AdminEntity, key: string) => {
+    const res = await fetch("/api/v1/admin/records", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ action: "delete", entity, key }),
+    });
+    await responsePayload(res, "Failed to delete record");
+    await loadErpState();
+    setDataRevision((n) => n + 1);
+    const label = ADMIN_ENTITY_SPECS[entity].labels[lang];
+    showToast(
+      lang === "fa"
+        ? `${label} حذف شد.`
+        : lang === "ps"
+          ? `${label} حذف شو.`
+          : `Deleted ${label} (${key}).`
+    );
+  }, [authHeaders, loadErpState, showToast, lang]);
+
+  const adminCollections = useMemo<Record<AdminEntity, Record<string, unknown>[]>>(() => ({
+    zones: zones as unknown as Record<string, unknown>[],
+    fleetAssets: fleetAssets as unknown as Record<string, unknown>[],
+    extractionLogs: extractionLogs as unknown as Record<string, unknown>[],
+    weighbridgeTickets: tickets as unknown as Record<string, unknown>[],
+    warehouses: warehouses as unknown as Record<string, unknown>[],
+    warehouseStock: warehouseStock as unknown as Record<string, unknown>[],
+    processingBatches: processingBatches as unknown as Record<string, unknown>[],
+    inventoryTransfers: inventoryTransfers as unknown as Record<string, unknown>[],
+    customers: customers as unknown as Record<string, unknown>[],
+    contracts: contracts as unknown as Record<string, unknown>[],
+    invoices: invoices as unknown as Record<string, unknown>[],
+    financialLedger: financialLedger as unknown as Record<string, unknown>[],
+    mompRoyalties: mompRoyalties as unknown as Record<string, unknown>[],
+    mineExpenses: mineExpenses as unknown as Record<string, unknown>[],
+    glAccounts: glAccounts as unknown as Record<string, unknown>[],
+    journals: journals as unknown as Record<string, unknown>[],
+    supplierBills: supplierBills as unknown as Record<string, unknown>[],
+    qcLabTests: qcLabTests as unknown as Record<string, unknown>[],
+    exportShipments: exportShipments as unknown as Record<string, unknown>[],
+    consumables: consumables as unknown as Record<string, unknown>[],
+    governmentObligations: governmentObligations as unknown as Record<string, unknown>[],
+    payrollRecords: payrollRecords as unknown as Record<string, unknown>[],
+    attendanceRecords: attendanceRecords as unknown as Record<string, unknown>[],
+    ppeIssuances: ppeIssuances as unknown as Record<string, unknown>[],
+    hseIncidents: hseIncidents as unknown as Record<string, unknown>[],
+    operators: operators as unknown as Record<string, unknown>[],
+    auditLogs: auditLogs as unknown as Record<string, unknown>[],
+  }), [
+    zones, fleetAssets, extractionLogs, tickets, warehouses, warehouseStock,
+    processingBatches, inventoryTransfers, customers, contracts, invoices,
+    financialLedger, mompRoyalties, mineExpenses, glAccounts, journals,
+    supplierBills, qcLabTests, exportShipments, consumables, governmentObligations,
+    payrollRecords, attendanceRecords, ppeIssuances, hseIncidents, operators, auditLogs,
+  ]);
+
+  const adminCrudValue = useMemo(() => {
+    if (role !== "MINE_OWNER") return null;
+    return {
+      isAdmin: true,
+      lang,
+      findRecord: (entity: AdminEntity, key: string) => {
+        const list = adminCollections[entity] ?? [];
+        return list.find(
+          (item) => getAdminRecordKey(entity, item) === key || String(item.id ?? "") === key
+        );
+      },
+      openEdit: (entity: AdminEntity, record: Record<string, unknown>) =>
+        setAdminEditTarget({ entity, record }),
+      openDelete: (entity: AdminEntity, record: Record<string, unknown>) =>
+        setAdminDeleteTarget({ entity, record }),
+      openManager: (initialEntity?: AdminEntity) =>
+        setAdminManagerEntity(initialEntity ?? "zones"),
+    };
+  }, [role, lang, adminCollections]);
+
+  const tabDefaultAdminEntity: Record<ActiveTab, AdminEntity> = {
+    dashboard: "zones",
+    weighbridge: "weighbridgeTickets",
+    extraction: "extractionLogs",
+    processing: "processingBatches",
+    finance: "financialLedger",
+    sales: "invoices",
+    customers: "customers",
+    qc: "qcLabTests",
+    stores: "consumables",
+    exports: "exportShipments",
+    accounting: "journals",
+    expenses: "mineExpenses",
+    suppliers: "supplierBills",
+    obligations: "governmentObligations",
+    reports: "mineExpenses",
+    settings: "zones",
+    hr_hse: "payrollRecords",
+    audit: "auditLogs",
+  };
 
   const perms = role ? ROLE_PERMISSIONS[role] : null;
 
@@ -756,6 +883,7 @@ export function ErpShell() {
     <UiTextOverrides.Provider value={uiOverrides}>
     <DataTableLocale.Provider value={lang}>
     <DataTableTranslationOverrides.Provider value={translationCatalog[lang]}>
+    <AdminCrudContext.Provider value={adminCrudValue}>
     <div className="erp-shell">
       {/* Sidebar */}
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
@@ -892,6 +1020,17 @@ export function ErpShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {role === "MINE_OWNER" && (
+              <button
+                type="button"
+                onClick={() => setAdminManagerEntity(tabDefaultAdminEntity[activeTab])}
+                className="btn py-1 px-2.5 text-xs"
+                title={lang === "fa" ? "مدیریت کامل داده‌ها" : lang === "ps" ? "بشپړ ډېټا مدیر" : "Admin Data Manager"}
+              >
+                <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                <span>{lang === "fa" ? "مدیریت داده‌ها" : lang === "ps" ? "ډېټا مدیر" : "Admin Data"}</span>
+              </button>
+            )}
             {role && (
               <button
                 type="button"
@@ -1048,7 +1187,7 @@ export function ErpShell() {
             <ProcessingInventoryModule t={t} t2={t2} lang={lang} role={role} warehouses={warehouses} warehouseStock={warehouseStock} tickets={tickets} inventoryTransfers={inventoryTransfers} processingBatches={processingBatches} onCreateBatch={handleCreateBatch} onCreateTransfer={handleCreateTransfer} />
           )}
           {role && activeTab === "settings" && (
-            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onExportExcel={handleExportWorkbook} />
+            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onExportExcel={handleExportWorkbook} dataRevision={dataRevision} />
           )}
           {role && activeTab === "reports" && (
             <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
@@ -1224,6 +1363,39 @@ export function ErpShell() {
         <LoginModal text={t.login} lang={lang} canClose={Boolean(jwtToken)} onClose={() => setShowLogin(false)} onSuccess={(auth) => { persistSession(auth); showToast(formatTranslationTemplate(t.shell.signedInAs, { name: auth.fullName })); }} />
       )}
 
+      {role === "MINE_OWNER" && adminManagerEntity && (
+        <AdminDataManagerModal
+          key={adminManagerEntity}
+          initialEntity={adminManagerEntity}
+          lang={lang}
+          collections={adminCollections}
+          onClose={() => setAdminManagerEntity(null)}
+          onEdit={(entity, record) => setAdminEditTarget({ entity, record })}
+          onDelete={(entity, record) => setAdminDeleteTarget({ entity, record })}
+        />
+      )}
+
+      {role === "MINE_OWNER" && adminEditTarget && (
+        <AdminEditModal
+          key={`${adminEditTarget.entity}:${getAdminRecordKey(adminEditTarget.entity, adminEditTarget.record)}`}
+          entity={adminEditTarget.entity}
+          record={adminEditTarget.record}
+          lang={lang}
+          onClose={() => setAdminEditTarget(null)}
+          onSave={handleAdminSave}
+        />
+      )}
+
+      {role === "MINE_OWNER" && adminDeleteTarget && (
+        <AdminDeleteModal
+          entity={adminDeleteTarget.entity}
+          record={adminDeleteTarget.record}
+          lang={lang}
+          onClose={() => setAdminDeleteTarget(null)}
+          onConfirm={handleAdminDelete}
+        />
+      )}
+
       {toastMsg && (
         <div
           role="status"
@@ -1235,6 +1407,7 @@ export function ErpShell() {
         </div>
       )}
     </div>
+    </AdminCrudContext.Provider>
     </DataTableTranslationOverrides.Provider>
     </DataTableLocale.Provider>
     </UiTextOverrides.Provider>

@@ -29,7 +29,7 @@ class ErpRepository(context: Context) {
     val vault = SecureVault(appContext)
     private val gson = Gson()
 
-    private fun buildApiService(): ErpApiService {
+    internal fun buildApiService(): ErpApiService {
         val client = OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -143,6 +143,8 @@ class ErpRepository(context: Context) {
                 val attendance = mutableListOf<AttendanceRecord>()
                 val hse = mutableListOf<HseIncident>()
                 val ops = mutableListOf<PendingSyncEntity>()
+                val zoneUpserts = mutableListOf<PendingSyncEntity>()
+                val zoneDeletes = mutableListOf<PendingSyncEntity>()
 
                 for (item in pending) {
                     when (item.recordType) {
@@ -159,6 +161,8 @@ class ErpRepository(context: Context) {
                             hse.add(gson.fromJson(item.payloadJson, HseIncident::class.java))
                         }
                         "OPERATION" -> ops.add(item)
+                        "ZONE_UPSERT" -> zoneUpserts.add(item)
+                        "ZONE_DELETE" -> zoneDeletes.add(item)
                     }
                 }
 
@@ -181,6 +185,28 @@ class ErpRepository(context: Context) {
                     val opResp = api.runOperation(map)
                     if (opResp.isSuccessful) {
                         dao.deletePending(op.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in zoneUpserts) {
+                    val req = runCatching {
+                        gson.fromJson(item.payloadJson, SaveZoneSettingsRequest::class.java)
+                    }.getOrNull() ?: continue
+                    val zResp = api.saveZoneSettings(req)
+                    if (zResp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in zoneDeletes) {
+                    val req = runCatching {
+                        gson.fromJson(item.payloadJson, DeleteZoneSettingsRequest::class.java)
+                    }.getOrNull() ?: continue
+                    val dResp = api.deleteZoneSettings(req)
+                    if (dResp.isSuccessful || dResp.code() == 404) {
+                        dao.deletePending(item.clientSyncId)
                         syncedTotal += 1
                     }
                 }

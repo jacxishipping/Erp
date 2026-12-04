@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
+import type { AdminEntity } from "@/lib/admin-schema";
 import type { TranslationDict } from "@/lib/i18n";
 import type { Phase2Dict } from "@/lib/i18n-phase2";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
@@ -211,6 +212,8 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
         <button type="submit" className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="invoices"
+        rowKeys={invoices.slice(0, 40).map((row) => row.invoiceNumber)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2, 3]}
         headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]}
@@ -258,6 +261,8 @@ function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: Parit
         </Form>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="contracts"
+        rowKeys={contracts.map((row) => row.contractCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[3, 4, 5]}
         headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]}
@@ -298,6 +303,8 @@ function QcPage({ t, t2, canProcess, qcLabTests, onRun }: ParityProps) {
         <button type="submit" className="btn btn-primary self-end">{t2.parity.qc.logTest}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="qcLabTests"
+        rowKeys={pass.map((row) => row.testCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[3, 4, 5]}
         headers={[t2.parity.qc.test, t2.parity.qc.batch, t2.parity.qc.grade, t2.parity.qc.nacl, t2.parity.qc.moisture, t2.parity.qc.iodine, t2.parity.qc.result]}
@@ -335,6 +342,8 @@ function StoresPage({ t2, canInventory, consumables, onRun }: ParityProps) {
         <button type="submit" className="btn btn-primary self-end">{t2.parity.stores.addItem}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="consumables"
+        rowKeys={consumables.map((row) => row.skuCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2, 3]}
         actionColumns={[4]}
@@ -376,6 +385,8 @@ function ExportsPage({ t2, canExport, customers, tickets = [], exportShipments, 
         <button type="submit" className="btn btn-primary self-end">{t2.parity.exports.createShipment}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="exportShipments"
+        rowKeys={exportShipments.map((row) => row.shipmentCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2]}
         actionColumns={[4]}
@@ -422,6 +433,8 @@ function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityP
         <button type="submit" className="btn btn-primary self-end">{t2.parity.accounting.postJournal}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="glAccounts"
+        rowKeys={glAccounts.map((row) => row.code)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[3, 4]}
         headers={[t2.parity.accounting.account, t2.parity.accounting.name, t2.parity.accounting.type, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn]}
@@ -434,6 +447,8 @@ function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityP
         ])}
       />
       <Rows
+        adminEntity="journals"
+        rowKeys={journals.slice(0, 40).map((row) => row.entryNumber)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[3]}
         headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]}
@@ -471,6 +486,8 @@ function ExpensesPage({ t2, canFinance, glAccounts, mineExpenses, onRun }: Parit
         <button type="submit" className="btn btn-primary self-end">{t2.parity.expenses.recordExpense}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="mineExpenses"
+        rowKeys={mineExpenses.slice(0, 40).map((row) => row.expenseCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[3]}
         headers={[t2.parity.expenses.code, t2.parity.expenses.category, t2.parity.expenses.payee, t2.parity.expenses.amount, t2.parity.expenses.account]}
@@ -510,6 +527,8 @@ function SuppliersPage({ t2, canFinance, supplierBills, onRun }: ParityProps) {
         </Form>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="supplierBills"
+        rowKeys={supplierBills.map((row) => row.billNumber)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2]}
         headers={[t2.parity.suppliers.bill, t2.parity.suppliers.supplier, t2.parity.suppliers.amount, t2.parity.suppliers.status]}
@@ -548,6 +567,8 @@ function ObligationsPage({ t2, canFinance, glAccounts, governmentObligations, on
         <button type="submit" className="btn btn-primary self-end">{t2.parity.obligations.addObligation}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
+        adminEntity="governmentObligations"
+        rowKeys={governmentObligations.map((row) => row.obligationCode)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2, 3]}
         actionColumns={[5]}
@@ -632,12 +653,16 @@ function Rows({
   emptyText,
   numericColumns = [],
   actionColumns = [],
+  adminEntity,
+  rowKeys,
 }: {
   headers: string[];
   rows: (string | React.ReactNode)[][];
   emptyText: string;
   numericColumns?: readonly number[];
   actionColumns?: readonly number[];
+  adminEntity?: AdminEntity;
+  rowKeys?: string[];
 }) {
   return (
     <div className="surface overflow-hidden">
@@ -647,6 +672,7 @@ function Rows({
           name={headers.join(", ")}
           numericColumns={numericColumns}
           actionColumns={actionColumns}
+          adminEntity={adminEntity}
           className="w-full text-xs"
         >
           <thead>
@@ -660,7 +686,7 @@ function Rows({
           </thead>
           <tbody>
             {rows.map((row, i) => (
-              <tr key={`r-${i}`}>
+              <tr key={rowKeys?.[i] ?? `r-${i}`}>
                 {row.map((cell, j) => (
                   <td
                     key={j}

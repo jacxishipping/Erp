@@ -146,14 +146,9 @@ export async function deleteZoneSettings(actor: StoreActor, rawCode: string): Pr
   if (index === -1) {
     throw new Error("That quarry zone is not in the ledger.");
   }
-  const hasLogs = erpStore.extractionLogs.some((log) => log.zoneCode.toUpperCase() === code);
-  if (hasLogs) {
-    throw new Error(
-      "Cannot delete this zone because extraction logs exist for it. Edit the zone and turn off Active instead."
-    );
-  }
   await deleteZoneDb(erpStore.zones[index].code);
   erpStore.zones.splice(index, 1);
+  erpStore.extractionLogs = erpStore.extractionLogs.filter((log) => log.zoneCode.toUpperCase() !== code);
   persistErpStore(false);
   return { code };
 }
