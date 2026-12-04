@@ -1,19 +1,15 @@
 package af.heratsalt.erp.util
 
 import android.content.Context
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
+/**
+ * Compatibility facade delegating to [BiometricPromptHelper].
+ */
 object BiometricHelper {
     fun canAuthenticate(context: Context): Boolean {
-        val manager = BiometricManager.from(context)
-        val result = manager.canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
-        )
-        return result == BiometricManager.BIOMETRIC_SUCCESS
+        return BiometricPromptHelper.checkAvailability(context, requireStrong = false) ==
+            BiometricStatus.AVAILABLE
     }
 
     fun promptBiometric(
@@ -24,31 +20,20 @@ object BiometricHelper {
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
     ) {
-        val executor = ContextCompat.getMainExecutor(activity)
-        val prompt = BiometricPrompt(
-            activity,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
+        BiometricPromptHelper(activity).authenticate(
+            title = title,
+            subtitle = subtitle,
+            negativeButtonText = negativeButtonText,
+            requireStrong = false,
+            onResult = { result ->
+                when (result) {
+                    BiometricAuthResult.Succeeded -> onSuccess()
+                    BiometricAuthResult.Cancelled -> Unit
+                    BiometricAuthResult.FailedAttempt -> onError("Biometric not recognized. Try again.")
+                    is BiometricAuthResult.Lockout -> onError(result.message)
+                    is BiometricAuthResult.Error -> onError(result.message)
                 }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                        errorCode != BiometricPrompt.ERROR_USER_CANCELED
-                    ) {
-                        onError(errString.toString())
-                    }
-                }
-            }
+            },
         )
-
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .setNegativeButtonText(negativeButtonText)
-            .build()
-
-        prompt.authenticate(info)
     }
 }

@@ -143,7 +143,11 @@ fun CustomersContractsScreen(
                     MineFilterRow(listOf("WHOLESALER" to "Wholesaler", "EXPORT_BUYER" to "Export", "FOOD_PROCESSOR" to "Processor"), type) { type = it }
                     MineTextField(phone, { phone = it }, "Phone")
                     MineTextField(limit, { limit = it }, "Credit limit (AFN)", keyboardType = KeyboardType.Number)
-                    MineSegmentedTabs(listOf(CurrencyCode.AFN to "AFN", CurrencyCode.USD to "USD"), pref) { pref = it }
+                    MineSegmentedTabs(
+                        items = listOf(CurrencyCode.AFN to "AFN", CurrencyCode.USD to "USD"),
+                        selected = pref,
+                        onSelect = { pref = it },
+                    )
                     MinePrimaryButton(
                         text = s.save,
                         enabled = name.isNotBlank(),
@@ -218,7 +222,11 @@ fun AccountingGlScreen(
                 )
             }
             item {
-                MineSegmentedTabs(listOf("GL" to s.chartOfAccountsTab, "JRN" to s.journalsTab), tab) { tab = it }
+                MineSegmentedTabs(
+                    items = listOf("GL" to s.chartOfAccountsTab, "JRN" to s.journalsTab),
+                    selected = tab,
+                    onSelect = { tab = it },
+                )
             }
             if (tab == "GL") {
                 if (state.erp.glAccounts.isEmpty()) {

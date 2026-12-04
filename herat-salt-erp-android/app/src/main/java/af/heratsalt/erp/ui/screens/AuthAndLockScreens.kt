@@ -42,7 +42,9 @@ import af.heratsalt.erp.model.UserRole
 import af.heratsalt.erp.ui.components.*
 import af.heratsalt.erp.ui.theme.LocalMineColors
 import af.heratsalt.erp.ui.theme.MonoDataStyle
-import af.heratsalt.erp.util.BiometricHelper
+import af.heratsalt.erp.util.BiometricAuthResult
+import af.heratsalt.erp.util.BiometricPromptHelper
+import af.heratsalt.erp.util.BiometricStatus
 import af.heratsalt.erp.viewmodel.ErpUiState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -61,14 +63,84 @@ fun LoginScreen(
     state: ErpUiState,
     onServerLogin: (String, String, String) -> Unit,
     onOfflineOperatorSelect: (OperatorSession) -> Unit,
+    onBiometricVerified: () -> Unit = {},
     onLanguageChange: (LangCode) -> Unit,
     onThemeToggle: () -> Unit,
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val activity = context as? FragmentActivity
+    val biometricHelper = remember(activity) { activity?.let { BiometricPromptHelper(it) } }
+    val biometricStatus = remember(context) {
+        BiometricPromptHelper.checkAvailability(context, requireStrong = false)
+    }
+    val canUseBiometric = biometricStatus == BiometricStatus.AVAILABLE && biometricHelper != null
+
     var serverUrl by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var requireBiometricGuard by remember(canUseBiometric) { mutableStateOf(canUseBiometric) }
+    var biometricError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(biometricHelper) {
+        onDispose {
+            biometricHelper?.cancelAuthentication()
+        }
+    }
+
+    fun runGuardedLogin(subtitle: String, onApproved: () -> Unit) {
+        biometricError = null
+        if (!requireBiometricGuard || !canUseBiometric || biometricHelper == null) {
+            onApproved()
+            return
+        }
+        biometricHelper.authenticate(
+            title = s.brandName,
+            subtitle = subtitle,
+            description = when (state.lang) {
+                LangCode.FA -> "برای تکمیل ورود اولیه به سیستم، هویت خود را با اثر انگشت یا چهره تأیید کنید."
+                LangCode.PS -> "سیستم ته د لومړي ننوتلو بشپړولو لپاره خپله پېژندنه د ګوتې نښې یا مخ له لارې تایید کړئ."
+                LangCode.EN -> "Verify your identity with biometrics to complete initial sign-in."
+            },
+            negativeButtonText = s.cancel,
+            requireStrong = false,
+            confirmationRequired = true,
+            onResult = { result ->
+                when (result) {
+                    BiometricAuthResult.Succeeded -> {
+                        biometricError = null
+                        onBiometricVerified()
+                        onApproved()
+                    }
+                    BiometricAuthResult.FailedAttempt -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        biometricError = when (state.lang) {
+                            LangCode.FA -> "اثر انگشت یا چهره شناسایی نشد. دوباره تلاش کنید."
+                            LangCode.PS -> "د ګوتې نښه یا مخ ونه پېژندل شو. بیا هڅه وکړئ."
+                            LangCode.EN -> "Biometric not recognized. Please try again."
+                        }
+                    }
+                    BiometricAuthResult.Cancelled -> {
+                        biometricError = when (state.lang) {
+                            LangCode.FA -> "تأیید بیومتریک لغو شد. ورود انجام نشد."
+                            LangCode.PS -> "بایومتریک تایید لغوه شو. ننوتل بشپړ نه شول."
+                            LangCode.EN -> "Biometric verification cancelled. Sign-in was not completed."
+                        }
+                    }
+                    is BiometricAuthResult.Lockout -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        biometricError = result.message
+                    }
+                    is BiometricAuthResult.Error -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        biometricError = result.message
+                    }
+                }
+            },
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -182,17 +254,78 @@ fun LoginScreen(
                 leadingIcon = Icons.Rounded.Key,
             )
 
-            if (!state.authError.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (canUseBiometric && requireBiometricGuard) c.positiveSubtle else c.bgElevated)
+                    .border(
+                        1.dp,
+                        if (canUseBiometric && requireBiometricGuard) c.positive.copy(alpha = 0.3f) else c.borderHair,
+                        RoundedCornerShape(10.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Fingerprint,
+                    contentDescription = null,
+                    tint = if (canUseBiometric && requireBiometricGuard) c.positive else c.textMuted,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (state.lang) {
+                            LangCode.FA -> "تأیید بیومتریک هنگام ورود"
+                            LangCode.PS -> "د ننوتلو پر مهال بایومتریک تایید"
+                            LangCode.EN -> "Biometric Login Verification"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.textPrimary,
+                    )
+                    Text(
+                        text = if (canUseBiometric) {
+                            when (state.lang) {
+                                LangCode.FA -> "پیش از صدور نشست، اثر انگشت یا چهره بررسی می‌شود"
+                                LangCode.PS -> "د ناستې له پیل مخکې د ګوتې نښه یا مخ تاییدېږي"
+                                LangCode.EN -> "Requires fingerprint or face check before sign-in"
+                            }
+                        } else {
+                            BiometricPromptHelper.unavailabilityMessage(biometricStatus)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                    )
+                }
+                Switch(
+                    checked = canUseBiometric && requireBiometricGuard,
+                    enabled = canUseBiometric,
+                    onCheckedChange = { enabled ->
+                        biometricError = null
+                        requireBiometricGuard = enabled
+                    },
+                )
+            }
+
+            val combinedAuthError = biometricError ?: state.authError
+            if (!combinedAuthError.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
-                MineAlertBanner(message = state.authError, tone = StatusTone.NEGATIVE)
+                MineAlertBanner(message = combinedAuthError, tone = StatusTone.NEGATIVE)
             }
 
             Spacer(Modifier.height(16.dp))
             MinePrimaryButton(
                 text = if (state.authBusy) s.syncing else s.signInServer,
-                onClick = { onServerLogin(serverUrl, email, password) },
+                onClick = {
+                    runGuardedLogin(
+                        subtitle = email.trim().ifBlank { s.signInTitle },
+                        onApproved = { onServerLogin(serverUrl, email, password) },
+                    )
+                },
                 enabled = !state.authBusy && email.isNotBlank() && password.isNotBlank(),
-                icon = Icons.Rounded.LockOpen,
+                icon = if (canUseBiometric && requireBiometricGuard) Icons.Rounded.Fingerprint else Icons.Rounded.LockOpen,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -206,7 +339,12 @@ fun LoginScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SeedData.demoOperators.forEach { op ->
                 MineCard(
-                    onClick = { onOfflineOperatorSelect(op) },
+                    onClick = {
+                        runGuardedLogin(
+                            subtitle = op.fullName,
+                            onApproved = { onOfflineOperatorSelect(op) },
+                        )
+                    },
                     contentPadding = PaddingValues(14.dp),
                 ) {
                     Row(
@@ -275,7 +413,16 @@ fun PinBiometricLockScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val shakeOffset = remember { Animatable(0f) }
 
-    val canUseBio = remember(context) { BiometricHelper.canAuthenticate(context) }
+    val biometricHelper = remember(activity) { activity?.let { BiometricPromptHelper(it) } }
+    val canUseBio = remember(context) {
+        BiometricPromptHelper.checkAvailability(context, requireStrong = false) == BiometricStatus.AVAILABLE
+    }
+
+    DisposableEffect(biometricHelper) {
+        onDispose {
+            biometricHelper?.cancelAuthentication()
+        }
+    }
 
     fun triggerErrorShake() {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -304,14 +451,37 @@ fun PinBiometricLockScreen(
     }
 
     fun triggerBiometric() {
-        if (activity != null && canUseBio) {
-            BiometricHelper.promptBiometric(
-                activity = activity,
+        if (biometricHelper != null && canUseBio) {
+            biometricHelper.authenticate(
                 title = s.brandName,
                 subtitle = state.session?.fullName ?: s.unlockWithBiometrics,
                 negativeButtonText = s.cancel,
-                onSuccess = onBiometricSuccess,
-                onError = { msg -> errorMsg = msg },
+                requireStrong = false,
+                onResult = { result ->
+                    when (result) {
+                        BiometricAuthResult.Succeeded -> {
+                            errorMsg = null
+                            onBiometricSuccess()
+                        }
+                        BiometricAuthResult.Cancelled -> Unit
+                        BiometricAuthResult.FailedAttempt -> {
+                            errorMsg = when (state.lang) {
+                                LangCode.FA -> "اثر انگشت یا چهره شناسایی نشد."
+                                LangCode.PS -> "د ګوتې نښه یا مخ ونه پېژندل شو."
+                                LangCode.EN -> "Biometric not recognized. Try again."
+                            }
+                            triggerErrorShake()
+                        }
+                        is BiometricAuthResult.Lockout -> {
+                            errorMsg = result.message
+                            triggerErrorShake()
+                        }
+                        is BiometricAuthResult.Error -> {
+                            errorMsg = result.message
+                            triggerErrorShake()
+                        }
+                    }
+                },
             )
         }
     }

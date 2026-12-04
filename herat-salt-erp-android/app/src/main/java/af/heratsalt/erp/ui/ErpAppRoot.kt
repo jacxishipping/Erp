@@ -76,6 +76,7 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                 state = state,
                 onServerLogin = viewModel::loginWithServer,
                 onOfflineOperatorSelect = viewModel::loginOfflineOperator,
+                onBiometricVerified = { viewModel.setBiometricEnabled(true) },
                 onLanguageChange = viewModel::setLanguage,
                 onThemeToggle = { viewModel.setDarkTheme(!state.darkTheme) },
             )
