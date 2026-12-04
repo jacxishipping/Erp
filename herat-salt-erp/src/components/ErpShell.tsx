@@ -86,7 +86,7 @@ import {
   queueOfflineHse,
   queueOfflineTicket,
 } from "@/lib/offline-db";
-import { exportErpWorkbookXlsx } from "@/lib/export-reports";
+import { downloadJsonBackup, exportErpWorkbookXlsx } from "@/lib/export-reports";
 import { ExecutiveDashboard } from "./ExecutiveDashboard";
 import { WeighbridgeModule } from "./WeighbridgeModule";
 import { ExtractionModule } from "./ExtractionModule";
@@ -533,6 +533,40 @@ export function ErpShell() {
     showToast(t.shell.feedback.workbookExported);
   }
 
+  function handleDownloadJsonBackup() {
+    downloadJsonBackup({
+      appSettings,
+      usdToAfn,
+      zones,
+      fleetAssets,
+      extractionLogs,
+      warehouses,
+      warehouseStock,
+      inventoryTransfers,
+      processingBatches,
+      tickets,
+      customers,
+      contracts,
+      invoices,
+      financialLedger,
+      mompRoyalties,
+      glAccounts,
+      journals,
+      supplierBills,
+      qcLabTests,
+      exportShipments,
+      consumables,
+      governmentObligations,
+      mineExpenses,
+      payrollRecords,
+      attendanceRecords,
+      ppeIssuances,
+      hseIncidents,
+      auditLogs,
+    });
+    showToast(ux.forms.backupSuccess);
+  }
+
   async function runOperation(action: string, body: Record<string, unknown>) {
     const res = await fetch("/api/v1/operations", { method: "POST", headers: authHeaders(), body: JSON.stringify({ action, ...body }) });
     const data = await responsePayload(res, t.shell.feedback.saveFailed);
@@ -943,8 +977,15 @@ export function ErpShell() {
               processingBatches={processingBatches}
               tickets={tickets}
               weeklySeries={weeklySeries}
+              consumables={consumables}
+              customers={customers}
+              supplierBills={supplierBills}
+              fleetAssets={fleetAssets}
+              financialLedger={financialLedger}
+              mineExpenses={mineExpenses}
               royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
               onQuickAction={(tab, openForm) => navigateTo(tab, Boolean(openForm))}
+              onToast={showToast}
             />
           )}
           {role && activeTab === "weighbridge" && (
@@ -960,6 +1001,7 @@ export function ErpShell() {
               zones={zones}
               scaleDeviceId={appSettings.scaleDeviceId}
               initialOpenForm={autoOpenForm?.tab === "weighbridge"}
+              onToast={showToast}
               onCreateTicket={handleCreateTicket}
               onVoidAction={handleVoidAction}
             />
@@ -982,7 +1024,7 @@ export function ErpShell() {
             <ProcessingInventoryModule t={t} t2={t2} lang={lang} role={role} warehouses={warehouses} warehouseStock={warehouseStock} tickets={tickets} inventoryTransfers={inventoryTransfers} processingBatches={processingBatches} onCreateBatch={handleCreateBatch} onCreateTransfer={handleCreateTransfer} />
           )}
           {role && activeTab === "settings" && (
-            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} />
+            <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onExportExcel={handleExportWorkbook} />
           )}
           {role && activeTab === "reports" && (
             <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
@@ -1002,9 +1044,11 @@ export function ErpShell() {
               customers={customers}
               contracts={contracts}
               invoices={invoices}
+              tickets={tickets}
               financialLedger={financialLedger}
               mompRoyalties={mompRoyalties}
               initialOpenForm={autoOpenForm?.tab === "finance"}
+              onToast={showToast}
               onCreateEntry={handleCreateFinancialEntry}
               onUpdateRoyaltyStatus={handleUpdateRoyaltyStatus}
               onRecordInvoicePayment={handleRecordInvoicePayment}
@@ -1014,7 +1058,7 @@ export function ErpShell() {
           {role && perms && activeTab === "hr_hse" && (
             <div className="space-y-6">
               <LaborDesk t2={t2} records={payrollRecords} zones={zones} canPayroll={perms.canManagePayroll} canFinance={perms.canManageFinance} onRun={runOperation} />
-              <HrHseModule t={t} t2={t2} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} payrollRecords={payrollRecords} attendanceRecords={attendanceRecords} ppeIssuances={ppeIssuances} hseIncidents={hseIncidents} onCreateIncident={handleCreateHseIncident} onCheckInAttendance={handleCheckInAttendance} onIssuePpe={handleIssuePpe} />
+              <HrHseModule t={t} t2={t2} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} payrollRecords={payrollRecords} attendanceRecords={attendanceRecords} ppeIssuances={ppeIssuances} hseIncidents={hseIncidents} onCreateIncident={handleCreateHseIncident} onCheckInAttendance={handleCheckInAttendance} onIssuePpe={handleIssuePpe} />
             </div>
           )}
           {role && activeTab === "audit" && (

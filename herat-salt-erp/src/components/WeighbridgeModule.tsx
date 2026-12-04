@@ -7,12 +7,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
+  MessageCircle,
   Printer,
   QrCode,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -24,7 +28,7 @@ import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
-import { printThermalWaybillPdf } from "@/lib/export-reports";
+import { buildWhatsAppUrl, formatWaybillWhatsAppText, printThermalWaybillPdf } from "@/lib/export-reports";
 import { calculateSaltPriceQuote } from "@/lib/pricing-engine";
 
 interface WeighbridgeModuleProps {
@@ -38,6 +42,7 @@ interface WeighbridgeModuleProps {
   zones?: MineZone[];
   scaleDeviceId?: string;
   initialOpenForm?: boolean;
+  onToast?: (msg: string) => void;
   onCreateTicket: (ticket: Omit<WeighbridgeTicket, "id" | "ticketNumber" | "netWeightKg" | "qrPayloadHash" | "syncedAt" | "syncState"> & { ticketNumber?: string }) => Promise<void>;
   onVoidAction: (ticketId: string, action: "REQUEST" | "APPROVE", reason: string) => Promise<void>;
 }
@@ -53,6 +58,7 @@ export function WeighbridgeModule({
   zones = [],
   scaleDeviceId = "KANTA-GHR-01",
   initialOpenForm = false,
+  onToast,
   onCreateTicket,
   onVoidAction,
 }: WeighbridgeModuleProps) {
@@ -62,6 +68,8 @@ export function WeighbridgeModule({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [selectedWaybill, setSelectedWaybill] = useState<WeighbridgeTicket | null>(null);
+  const [showVerifier, setShowVerifier] = useState(false);
+  const [verifyInput, setVerifyInput] = useState("");
   const [voidDraft, setVoidDraft] = useState<{ ticket: WeighbridgeTicket; reason: string } | null>(null);
   const [voidSubmitting, setVoidSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -244,18 +252,31 @@ export function WeighbridgeModule({
           <h2 className="page-title">{t.weighbridge.title}</h2>
           <p className="page-subtitle">{t.weighbridge.subtitle}</p>
         </div>
-        {perms.canCreateWeighbridge && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
-              setShowForm((v) => !v);
-              setStep(1);
+              setVerifyInput("");
+              setShowVerifier(true);
             }}
-            className="btn btn-primary shrink-0"
+            className="btn text-xs"
           >
-            <Scale className="h-3.5 w-3.5" /> {t.weighbridge.newTicketBtn}
+            <ShieldCheck className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
+            {ux.verifier.button}
           </button>
-        )}
+          {perms.canCreateWeighbridge && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm((v) => !v);
+                setStep(1);
+              }}
+              className="btn btn-primary"
+            >
+              <Scale className="h-3.5 w-3.5" /> {t.weighbridge.newTicketBtn}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Anti-fraud notice */}
@@ -793,14 +814,223 @@ export function WeighbridgeModule({
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-4 mt-4 no-print" style={{ borderTop: "1px solid var(--border-hair)" }}>
-              <button type="button" onClick={() => setSelectedWaybill(null)} className="btn btn-ghost">{t.weighbridge.close}</button>
-              <button type="button" onClick={() => printThermalWaybillPdf(selectedWaybill, lang)} className="btn btn-primary"><Printer className="h-3.5 w-3.5" /> {t.weighbridge.printThermalPdf}</button>
+            <div className="space-y-2.5 pt-4 mt-4 no-print" style={{ borderTop: "1px solid var(--border-hair)" }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(formatWaybillWhatsAppText(selectedWaybill, lang));
+                      onToast?.(ux.share.copied);
+                    } catch {
+                      // ignore clipboard errors
+                    }
+                  }}
+                  className="btn flex-1 justify-center text-xs"
+                >
+                  <Copy className="h-3.5 w-3.5" /> {ux.share.copyText}
+                </button>
+                <a
+                  href={buildWhatsAppUrl(formatWaybillWhatsAppText(selectedWaybill, lang))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn flex-1 justify-center text-xs"
+                  style={{ color: "var(--green)" }}
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> {ux.share.whatsapp}
+                </a>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setSelectedWaybill(null)} className="btn btn-ghost">{t.weighbridge.close}</button>
+                <button type="button" onClick={() => printThermalWaybillPdf(selectedWaybill, lang)} className="btn btn-primary"><Printer className="h-3.5 w-3.5" /> {t.weighbridge.printThermalPdf}</button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Gate Ticket & QR Verifier Modal */}
+      {showVerifier && (
+        <GateVerifierDialog
+          tickets={tickets}
+          input={verifyInput}
+          onChangeInput={setVerifyInput}
+          onClose={() => setShowVerifier(false)}
+          t={t}
+          ux={ux}
+        />
+      )}
     </div>
+  );
+}
+
+function GateVerifierDialog({
+  tickets,
+  input,
+  onChangeInput,
+  onClose,
+  t,
+  ux,
+}: {
+  tickets: WeighbridgeTicket[];
+  input: string;
+  onChangeInput: (v: string) => void;
+  onClose: () => void;
+  t: TranslationDict;
+  ux: (typeof EASY_UX)["en"];
+}) {
+  const raw = input.trim();
+  let parsedTicketNo = raw;
+  let scannedHash: string | null = null;
+  let scannedNetKg: number | null = null;
+
+  if (raw.startsWith("{")) {
+    try {
+      const obj = JSON.parse(raw) as { tkt?: string; hash?: string; netKg?: number };
+      if (obj.tkt) parsedTicketNo = String(obj.tkt).trim();
+      if (obj.hash) scannedHash = String(obj.hash).trim();
+      if (typeof obj.netKg === "number") scannedNetKg = obj.netKg;
+    } catch {
+      // treat as plain ticket string
+    }
+  }
+
+  const matched = raw
+    ? tickets.find(
+        (tk) =>
+          tk.ticketNumber.toLowerCase() === parsedTicketNo.toLowerCase() ||
+          tk.qrPayloadHash.toLowerCase() === raw.toLowerCase()
+      ) || null
+    : null;
+
+  const isTampered =
+    Boolean(matched) &&
+    ((scannedHash !== null && scannedHash !== matched!.qrPayloadHash) ||
+      (scannedNetKg !== null && Math.round(scannedNetKg) !== Math.round(matched!.netWeightKg)));
+
+  return (
+    <Dialog label={ux.verifier.title} onClose={onClose}>
+      <div className="p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 pb-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+          <div>
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4" style={{ color: "var(--green)" }} />
+              {ux.verifier.title}
+            </h3>
+            <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+              {ux.verifier.subtitle}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label={t.weighbridge.close}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <input
+          autoFocus
+          value={input}
+          onChange={(e) => onChangeInput(e.target.value)}
+          placeholder={ux.verifier.placeholder}
+          className="field w-full mono text-xs"
+        />
+
+        {tickets.length > 0 && !raw && (
+          <div className="space-y-1.5">
+            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>{ux.verifier.sampleHint}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {tickets.slice(0, 4).map((tk) => (
+                <button
+                  key={tk.id}
+                  type="button"
+                  onClick={() =>
+                    onChangeInput(
+                      JSON.stringify({
+                        tkt: tk.ticketNumber,
+                        plate: tk.truckPlate,
+                        netKg: tk.netWeightKg,
+                        hash: tk.qrPayloadHash,
+                      })
+                    )
+                  }
+                  className="chip mono text-[11px]"
+                >
+                  {tk.ticketNumber}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {raw && !matched && (
+          <div className="p-4 rounded-xl space-y-1" style={{ background: "var(--rose-subtle)", border: "1px solid color-mix(in srgb, var(--rose) 35%, transparent)" }}>
+            <div className="text-xs font-semibold flex items-center gap-2" style={{ color: "var(--rose)" }}>
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {ux.verifier.notFoundTitle}
+            </div>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{ux.verifier.notFoundDesc}</p>
+          </div>
+        )}
+
+        {matched && (
+          <div
+            className="p-4 rounded-xl space-y-3"
+            style={{
+              background: isTampered || matched.status === "VOIDED"
+                ? "var(--rose-subtle)"
+                : matched.status === "VOID_PENDING"
+                ? "var(--amber-subtle)"
+                : "var(--green-subtle)",
+              border: `1px solid color-mix(in srgb, ${
+                isTampered || matched.status === "VOIDED"
+                  ? "var(--rose)"
+                  : matched.status === "VOID_PENDING"
+                  ? "var(--amber)"
+                  : "var(--green)"
+              } 35%, transparent)`,
+            }}
+          >
+            <div
+              className="text-xs font-semibold flex items-center gap-2"
+              style={{
+                color: isTampered || matched.status === "VOIDED"
+                  ? "var(--rose)"
+                  : matched.status === "VOID_PENDING"
+                  ? "var(--amber)"
+                  : "var(--green)",
+              }}
+            >
+              {isTampered || matched.status !== "ACTIVE" ? (
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>
+                {isTampered
+                  ? ux.verifier.tamperedTitle
+                  : matched.status === "VOIDED"
+                  ? ux.verifier.voidedTitle
+                  : matched.status === "VOID_PENDING"
+                  ? ux.verifier.voidPendingTitle
+                  : ux.verifier.validTitle}
+              </span>
+            </div>
+            {isTampered && (
+              <p className="text-xs" style={{ color: "var(--rose)" }}>{ux.verifier.tamperedDesc}</p>
+            )}
+            <div className="space-y-1.5 text-xs">
+              <Row label={t.weighbridge.ticketNo} val={matched.ticketNumber} mono />
+              <Row label={t.weighbridge.truckPlate} val={matched.truckPlate} mono />
+              <Row label={t.weighbridge.counterparty} val={matched.counterpartyName} />
+              <Row label={t.weighbridge.saltGrade} val={t.grades[matched.saltGrade]} />
+              <Row label={t.weighbridge.netKg} val={`${formatNumber(matched.netWeightKg, 0)} ${t.common.kg} (${(matched.netWeightKg / 1000).toFixed(2)} ${t.common.mt})`} mono />
+            </div>
+            <div className="mono text-[11px]" style={{ color: isTampered ? "var(--rose)" : "var(--green)" }}>
+              {isTampered ? ux.verifier.sealMismatch : ux.verifier.sealMatched} · {matched.qrPayloadHash}
+            </div>
+          </div>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

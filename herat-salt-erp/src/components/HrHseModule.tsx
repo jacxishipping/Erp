@@ -3,14 +3,15 @@
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
-import { AttendanceRecord, CurrencyCode, EmployeePayrollRecord, HseIncident, MineZone, PpeIssuance, UserRole } from "@/types/erp";
+import { AttendanceRecord, CurrencyCode, EmployeePayrollRecord, HseIncident, LangCode, MineZone, PpeIssuance, UserRole } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
+import { EASY_UX } from "@/lib/easy-ux";
 import { formatCurrency } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 
 interface HrHseModuleProps {
-  t: TranslationDict; t2: Phase2Dict; currency: CurrencyCode; usdToAfn: number; role: UserRole;
+  t: TranslationDict; t2: Phase2Dict; lang?: LangCode; currency: CurrencyCode; usdToAfn: number; role: UserRole;
   zones: MineZone[]; payrollRecords: EmployeePayrollRecord[]; attendanceRecords?: AttendanceRecord[];
   ppeIssuances?: PpeIssuance[]; hseIncidents: HseIncident[];
   onCreateIncident: (incident: Omit<HseIncident, "id" | "reportedAt">) => Promise<void>;
@@ -19,15 +20,30 @@ interface HrHseModuleProps {
 }
 
 export function HrHseModule({
-  t, t2, currency, usdToAfn, role, zones, payrollRecords, attendanceRecords = [], ppeIssuances = [], hseIncidents, onCreateIncident, onCheckInAttendance, onIssuePpe,
+  t, t2, lang = "en", currency, usdToAfn, role, zones, payrollRecords, attendanceRecords = [], ppeIssuances = [], hseIncidents, onCreateIncident, onCheckInAttendance, onIssuePpe,
 }: HrHseModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
+  const ux = EASY_UX[lang];
   const [showHseForm, setShowHseForm] = useState(false);
   const [zoneCode, setZoneCode] = useState(zones[0]?.code || "GHR-PIT-01");
   const [incidentType, setIncidentType] = useState<HseIncident["incidentType"]>("DUST_EXCEEDANCE");
   const [severity, setSeverity] = useState<HseIncident["severity"]>("LOW");
   const [description, setDescription] = useState("");
   const [ppeCompliant, setPpeCompliant] = useState(true);
+
+  const [attEmpCode, setAttEmpCode] = useState(payrollRecords[0]?.employeeCode || "");
+  const [attShift, setAttShift] = useState<"SHIFT_A_DAY" | "SHIFT_B_NIGHT">("SHIFT_A_DAY");
+  const [ppeEmpCode, setPpeEmpCode] = useState(payrollRecords[0]?.employeeCode || "");
+  const [ppeKitKey, setPpeKitKey] = useState<"full" | "respirator" | "helmet">("full");
+
+  const activeAttEmp = payrollRecords.find((e) => e.employeeCode === attEmpCode) || payrollRecords[0];
+  const activePpeEmp = payrollRecords.find((e) => e.employeeCode === ppeEmpCode) || payrollRecords[0];
+
+  const ppeKitLabels: Record<"full" | "respirator" | "helmet", string> = {
+    full: ux.forms.ppeKitFull,
+    respirator: ux.forms.ppeKitRespirator,
+    helmet: ux.forms.ppeKitHelmet,
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,10 +68,24 @@ export function HrHseModule({
       {/* Log HSE Form */}
       {showHseForm && perms.canLogHse && (
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label={t2.hrHse.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.map((z) => <option key={z.id} value={z.code}>{z.code}</option>)}</select></Field>
             <Field label={t2.hrHse.incidentType}><select value={incidentType} onChange={(e) => setIncidentType(e.target.value as HseIncident["incidentType"])} className="field w-full">{Object.entries(t2.hrHse.incidentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-            <Field label={t2.hrHse.severity}><select value={severity} onChange={(e) => setSeverity(e.target.value as HseIncident["severity"])} className="field w-full">{Object.entries(t2.hrHse.severities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+          </div>
+          <div className="space-y-1.5">
+            <span className="field-label">{t2.hrHse.severity}</span>
+            <div className="flex flex-wrap gap-2">
+              {(Object.entries(t2.hrHse.severities) as Array<[HseIncident["severity"], string]>).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setSeverity(val)}
+                  className={`chip py-1.5 px-3 ${severity === val ? "active" : ""}`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
           <Field label={t2.hrHse.description}><input required value={description} onChange={(e) => setDescription(e.target.value)} className="field w-full" placeholder={t2.hrHse.incidentDescriptionPlaceholder} /></Field>
           <div className="flex items-center gap-3">
@@ -135,12 +165,50 @@ export function HrHseModule({
       {/* Attendance & PPE Issuance */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="surface p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="section-heading">{t2.hrHse.attendanceTitle}</h3>
-            {onCheckInAttendance && payrollRecords[0] && (
-              <button type="button" onClick={() => onCheckInAttendance({ clientSyncId: crypto.randomUUID(), employeeCode: payrollRecords[0].employeeCode, fullName: payrollRecords[0].fullName, shiftCode: "SHIFT_A_DAY", method: "BIOMETRIC_FINGERPRINT", checkInAt: new Date().toISOString(), status: "PRESENT" })} className="btn py-1 px-2.5 text-[11px]">+ {t2.hrHse.logCheckIn}</button>
-            )}
-          </div>
+          <h3 className="section-heading">{t2.hrHse.attendanceTitle}</h3>
+          {onCheckInAttendance && activeAttEmp && (
+            <div className="p-3 rounded-lg space-y-2.5" style={{ background: "var(--bg-elevated)" }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  aria-label={ux.forms.selectWorker}
+                  value={activeAttEmp.employeeCode}
+                  onChange={(e) => setAttEmpCode(e.target.value)}
+                  className="field text-xs"
+                >
+                  {payrollRecords.map((emp) => (
+                    <option key={emp.id} value={emp.employeeCode}>
+                      {emp.fullName} ({emp.employeeCode})
+                    </option>
+                  ))}
+                </select>
+                <div className="inline-flex p-0.5 rounded-lg gap-0.5" style={{ background: "var(--bg-surface)" }}>
+                  <button type="button" onClick={() => setAttShift("SHIFT_A_DAY")} className={`chip flex-1 py-1 text-[11px] ${attShift === "SHIFT_A_DAY" ? "active" : ""}`}>
+                    {ux.forms.shiftDay}
+                  </button>
+                  <button type="button" onClick={() => setAttShift("SHIFT_B_NIGHT")} className={`chip flex-1 py-1 text-[11px] ${attShift === "SHIFT_B_NIGHT" ? "active" : ""}`}>
+                    {ux.forms.shiftNight}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onCheckInAttendance({
+                    clientSyncId: crypto.randomUUID(),
+                    employeeCode: activeAttEmp.employeeCode,
+                    fullName: activeAttEmp.fullName,
+                    shiftCode: attShift,
+                    method: "BIOMETRIC_FINGERPRINT",
+                    checkInAt: new Date().toISOString(),
+                    status: "PRESENT",
+                  })
+                }
+                className="btn btn-primary w-full justify-center py-1.5 text-xs"
+              >
+                + {ux.forms.logAttendanceBtn}
+              </button>
+            </div>
+          )}
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {attendanceRecords.map((a) => (
               <div key={a.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
@@ -157,12 +225,49 @@ export function HrHseModule({
           </div>
         </div>
         <div className="surface p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="section-heading">{t2.hrHse.ppeTitle}</h3>
-            {perms.canLogHse && onIssuePpe && payrollRecords[1] && (
-              <button type="button" onClick={() => onIssuePpe({ employeeCode: payrollRecords[1].employeeCode, fullName: payrollRecords[1].fullName, items: "N95 Respirator Kit, Safety Helmet, Reflective Vest", issuedDate: new Date().toISOString().slice(0, 10) })} className="btn py-1 px-2.5 text-[11px]">+ {t2.hrHse.issuePpeKit}</button>
-            )}
-          </div>
+          <h3 className="section-heading">{t2.hrHse.ppeTitle}</h3>
+          {perms.canLogHse && onIssuePpe && activePpeEmp && (
+            <div className="p-3 rounded-lg space-y-2.5" style={{ background: "var(--bg-elevated)" }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  aria-label={ux.forms.selectWorker}
+                  value={activePpeEmp.employeeCode}
+                  onChange={(e) => setPpeEmpCode(e.target.value)}
+                  className="field text-xs"
+                >
+                  {payrollRecords.map((emp) => (
+                    <option key={emp.id} value={emp.employeeCode}>
+                      {emp.fullName} ({emp.employeeCode})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={ux.forms.selectPpeKit}
+                  value={ppeKitKey}
+                  onChange={(e) => setPpeKitKey(e.target.value as "full" | "respirator" | "helmet")}
+                  className="field text-xs"
+                >
+                  <option value="full">{ux.forms.ppeKitFull}</option>
+                  <option value="respirator">{ux.forms.ppeKitRespirator}</option>
+                  <option value="helmet">{ux.forms.ppeKitHelmet}</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onIssuePpe({
+                    employeeCode: activePpeEmp.employeeCode,
+                    fullName: activePpeEmp.fullName,
+                    items: ppeKitLabels[ppeKitKey],
+                    issuedDate: new Date().toISOString().slice(0, 10),
+                  })
+                }
+                className="btn btn-primary w-full justify-center py-1.5 text-xs"
+              >
+                + {ux.forms.issuePpeBtn}
+              </button>
+            </div>
+          )}
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {ppeIssuances.map((p) => (
               <div key={p.id} className="py-2.5 text-xs space-y-0.5">

@@ -78,6 +78,94 @@ export interface EasyUxDict {
       howTo: string;
     }>;
   };
+  alerts: {
+    title: string;
+    subtitle: string;
+    allClear: string;
+    lowStock: string;
+    pendingVoid: string;
+    nearCreditLimit: string;
+    unpaidBills: string;
+    fleetServiceDue: string;
+    reviewNow: string;
+  };
+  share: {
+    printPdf: string;
+    downloadSheet: string;
+    whatsapp: string;
+    copyText: string;
+    copied: string;
+    receipt: string;
+    invoiceDoc: string;
+    statementDoc: string;
+  };
+  verifier: {
+    button: string;
+    title: string;
+    subtitle: string;
+    placeholder: string;
+    checkBtn: string;
+    validTitle: string;
+    voidPendingTitle: string;
+    voidedTitle: string;
+    tamperedTitle: string;
+    notFoundTitle: string;
+    notFoundDesc: string;
+    tamperedDesc: string;
+    sealMatched: string;
+    sealMismatch: string;
+    sampleHint: string;
+  };
+  statement: {
+    viewStatement: string;
+    title: string;
+    loadsCount: string;
+    totalBilled: string;
+    totalPaid: string;
+    remainingBalance: string;
+    recentLoads: string;
+    invoicesList: string;
+    paymentsList: string;
+    noLoads: string;
+    noInvoices: string;
+    noPayments: string;
+  };
+  shiftReport: {
+    button: string;
+    title: string;
+    subtitle: string;
+    extracted: string;
+    processed: string;
+    dispatched: string;
+    ticketsCount: string;
+    revenue: string;
+    collected: string;
+    expenses: string;
+    dieselUsed: string;
+    pendingVoids: string;
+  };
+  forms: {
+    quickPresets: string;
+    recoveryPreview: string;
+    shrinkagePreview: string;
+    iodineOk: string;
+    iodineCheck: string;
+    selectWorker: string;
+    selectShift: string;
+    shiftDay: string;
+    shiftNight: string;
+    selectPpeKit: string;
+    ppeKitFull: string;
+    ppeKitRespirator: string;
+    ppeKitHelmet: string;
+    logAttendanceBtn: string;
+    issuePpeBtn: string;
+    backupTitle: string;
+    backupDesc: string;
+    backupJsonBtn: string;
+    backupExcelBtn: string;
+    backupSuccess: string;
+  };
   pageHints: Record<ActiveTab, string>;
   searchKeywords: Record<ActiveTab, string>;
 }
@@ -185,6 +273,94 @@ const EASY_UX_EN: EasyUxDict = {
       },
     ],
   },
+  alerts: {
+    title: "Needs Attention",
+    subtitle: "Urgent mine items requiring action today",
+    allClear: "Everything looks good — no urgent alerts right now.",
+    lowStock: "{count} store item(s) below reorder level",
+    pendingVoid: "{count} weighbridge void request(s) awaiting approval",
+    nearCreditLimit: "{count} buyer(s) near or over credit limit",
+    unpaidBills: "{count} unpaid supplier bill(s) open",
+    fleetServiceDue: "{count} machine(s) due for service or down",
+    reviewNow: "Review",
+  },
+  share: {
+    printPdf: "Print / Save PDF",
+    downloadSheet: "Download Printable Sheet",
+    whatsapp: "WhatsApp",
+    copyText: "Copy for WhatsApp",
+    copied: "Copied to clipboard for WhatsApp",
+    receipt: "Receipt",
+    invoiceDoc: "Print Invoice",
+    statementDoc: "Download Statement",
+  },
+  verifier: {
+    button: "Verify Ticket / QR",
+    title: "Gate Ticket & QR Verifier",
+    subtitle: "Type a ticket number (e.g. KNT-...) or paste scanned QR text to verify load weight and seal.",
+    placeholder: "Enter KNT-2026-... or paste scanned QR JSON",
+    checkBtn: "Verify",
+    validTitle: "Authentic Active Ticket",
+    voidPendingTitle: "Warning: Void Approval Pending",
+    voidedTitle: "INVALID — Ticket Voided",
+    tamperedTitle: "TAMPER ALERT — QR Does Not Match",
+    notFoundTitle: "Ticket Not Found",
+    notFoundDesc: "No weighbridge record matches that ticket number in this system.",
+    tamperedDesc: "The scanned weight or SHA-256 seal differs from the official weighbridge record.",
+    sealMatched: "SHA-256 seal & weight verified",
+    sealMismatch: "QR payload mismatch detected",
+    sampleHint: "Tip: Click any active ticket below to test verification.",
+  },
+  statement: {
+    viewStatement: "View Statement",
+    title: "Buyer Statement & History",
+    loadsCount: "Truck Loads",
+    totalBilled: "Total Billed",
+    totalPaid: "Total Paid",
+    remainingBalance: "Remaining Balance",
+    recentLoads: "Weighbridge Loads",
+    invoicesList: "Invoices",
+    paymentsList: "Payment Receipts",
+    noLoads: "No weighbridge tickets linked to this buyer yet.",
+    noInvoices: "No invoices recorded for this buyer yet.",
+    noPayments: "No payments recorded for this buyer yet.",
+  },
+  shiftReport: {
+    button: "End-of-Shift Report",
+    title: "End-of-Shift Closing Summary",
+    subtitle: "One-click daily operational & cash summary ready to print or share with management.",
+    extracted: "Extracted (Raw)",
+    processed: "Refined Output",
+    dispatched: "Dispatched (Net)",
+    ticketsCount: "Active Tickets",
+    revenue: "Dispatch Value",
+    collected: "Cash / Hawala Collected",
+    expenses: "Mine Expenses",
+    dieselUsed: "Diesel Consumed",
+    pendingVoids: "Pending Void Approvals",
+  },
+  forms: {
+    quickPresets: "Quick tonnage:",
+    recoveryPreview: "Yield",
+    shrinkagePreview: "Shrinkage",
+    iodineOk: "Within WHO standard (30–60 ppm)",
+    iodineCheck: "Check WHO range (30–60 ppm)",
+    selectWorker: "Worker",
+    selectShift: "Shift",
+    shiftDay: "Day Shift",
+    shiftNight: "Night Shift",
+    selectPpeKit: "Safety Gear Kit",
+    ppeKitFull: "Full Kit (Helmet, Vest, Mask, Gloves, Boots)",
+    ppeKitRespirator: "Respirator Mask + Safety Gloves",
+    ppeKitHelmet: "Hard Hat + High-Vis Vest",
+    logAttendanceBtn: "Check In Worker",
+    issuePpeBtn: "Issue PPE Kit",
+    backupTitle: "One-Click Data Backup",
+    backupDesc: "Download a full timestamped JSON snapshot of all ERP records or an Excel audit workbook before closing the day.",
+    backupJsonBtn: "Download JSON Backup",
+    backupExcelBtn: "Export Excel Workbook",
+    backupSuccess: "ERP JSON backup downloaded",
+  },
   pageHints: {
     dashboard: "Start here: pick a quick task below or review today's extraction, dispatch, and sales totals.",
     weighbridge: "Weigh trucks entering or leaving the mine. Click 'New Ticket' for a guided 3-step entry, or click 'Waybill' on any row to print its QR slip.",
@@ -221,7 +397,7 @@ const EASY_UX_EN: EasyUxDict = {
     suppliers: "vendor bill payable supplier فروشنده بل تامین کننده",
     obligations: "government momp ministry contract commitment تعهدات دولتی وزارت معادن",
     reports: "excel export pdf summary profit report گزارش راپور اکسل مفاد",
-    settings: "config company license user password translation language تنظیمات شرکت لایسنس یوزر ترجمه",
+    settings: "config company license user password translation language backup تنظیمات شرکت لایسنس یوزر ترجمه بکاپ",
     hr_hse: "staff worker employee salary payroll attendance safety ppe accident کارمندان معاش حاضری ایمنی",
     audit: "log history security who changed audit تفتیش تاریخچه امنیت",
   },
@@ -329,6 +505,94 @@ const EASY_UX_FA: EasyUxDict = {
         howTo: "بخش گزارش‌ها را باز کنید تا فروش، مصارف و خروجی اکسل را ببینید.",
       },
     ],
+  },
+  alerts: {
+    title: "نیازمند توجه فوری",
+    subtitle: "موارد مهم امروز که نیاز به پیگیری دارند",
+    allClear: "همه‌چیز مرتب است — هیچ هشدار فوری وجود ندارد.",
+    lowStock: "{count} قلم مواد مصرفی کمتر از حد سفارش است",
+    pendingVoid: "{count} درخواست ابطال تکت منتظر تأیید است",
+    nearCreditLimit: "{count} مشتری نزدیک یا بالاتر از سقف اعتبار است",
+    unpaidBills: "{count} بل فروشنده هنوز پرداخت نشده است",
+    fleetServiceDue: "{count} ماشین نیاز به سرویس یا تعمیر دارد",
+    reviewNow: "بررسی",
+  },
+  share: {
+    printPdf: "چاپ / ذخیره PDF",
+    downloadSheet: "دانلود نسخه چاپی",
+    whatsapp: "واتساپ",
+    copyText: "کپی متن برای واتساپ",
+    copied: "متن برای ارسال در واتساپ کپی شد",
+    receipt: "رسید",
+    invoiceDoc: "چاپ بل",
+    statementDoc: "دانلود صورت‌حساب",
+  },
+  verifier: {
+    button: "بررسی تکت / QR",
+    title: "تأیید تکت و QR دروازه",
+    subtitle: "شماره تکت (مثل KNT-...) را وارد کنید یا متن QR اسکن‌شده را برای بررسی اصالت وزن و مهر بچسبانید.",
+    placeholder: "شماره KNT-2026-... یا متن QR را وارد کنید",
+    checkBtn: "بررسی",
+    validTitle: "تکت معتبر و فعال است",
+    voidPendingTitle: "هشدار: در انتظار تأیید ابطال",
+    voidedTitle: "نامعتبر — این تکت باطل شده است",
+    tamperedTitle: "هشدار دستکاری — اطلاعات QR مطابقت ندارد",
+    notFoundTitle: "تکت یافت نشد",
+    notFoundDesc: "هیچ تکت ترازویی با این شماره در سیستم ثبت نشده است.",
+    tamperedDesc: "وزن خالص یا مهر SHA-256 اسکن‌شده با رکورد اصلی ترازو مطابقت ندارد.",
+    sealMatched: "مهر SHA-256 و وزن خالص تأیید شد",
+    sealMismatch: "عدم تطابق در اطلاعات QR شناسایی شد",
+    sampleHint: "نکته: برای آزمایش سریع روی یکی از تکت‌های زیر کلیک کنید.",
+  },
+  statement: {
+    viewStatement: "صورت‌حساب",
+    title: "صورت‌حساب و تاریخچه مشتری",
+    loadsCount: "تعداد بارگیری",
+    totalBilled: "مجموع بل‌ها",
+    totalPaid: "مجموع پرداختی",
+    remainingBalance: "باقی‌مانده حساب",
+    recentLoads: "تکت‌های ترازو (کانته)",
+    invoicesList: "بل‌ها و فاکتورها",
+    paymentsList: "رسیدهای پرداخت",
+    noLoads: "هنوز تکت ترازویی برای این مشتری ثبت نشده است.",
+    noInvoices: "هنوز بلی برای این مشتری ثبت نشده است.",
+    noPayments: "هنوز پرداختی برای این مشتری ثبت نشده است.",
+  },
+  shiftReport: {
+    button: "گزارش پایان شیفت",
+    title: "خلاصه بستن شیفت روزانه",
+    subtitle: "گزارش کامل تولید، ارسال و پول نقد امروز آماده چاپ یا ارسال به مدیریت.",
+    extracted: "استخراج خام",
+    processed: "تولید تصفیه‌شده",
+    dispatched: "ارسال‌شده (خالص)",
+    ticketsCount: "تکت‌های فعال",
+    revenue: "ارزش فروش/ارسال",
+    collected: "پول نقد و حواله دریافتی",
+    expenses: "مصارف معدن",
+    dieselUsed: "مصرف دیزل",
+    pendingVoids: "ابطال‌های منتظر تأیید",
+  },
+  forms: {
+    quickPresets: "مقدار سریع:",
+    recoveryPreview: "بازدهی",
+    shrinkagePreview: "افت تولید",
+    iodineOk: "مطابق معیار WHO (۳۰ تا ۶۰ ppm)",
+    iodineCheck: "محدوده استاندارد WHO (۳۰ تا ۶۰ ppm) را بررسی کنید",
+    selectWorker: "کارمند",
+    selectShift: "شیفت",
+    shiftDay: "شیفت روز",
+    shiftNight: "شیفت شب",
+    selectPpeKit: "بسته وسایل ایمنی",
+    ppeKitFull: "بسته کامل (کلاه، واسکت، ماسک، دستکش، بوت)",
+    ppeKitRespirator: "ماسک تنفسی + دستکش ایمنی",
+    ppeKitHelmet: "کلاه ایمنی + واسکت شبرنگ",
+    logAttendanceBtn: "ثبت حاضری کارمند",
+    issuePpeBtn: "تحویل وسایل ایمنی",
+    backupTitle: "نسخه پشتیبان فوری (Backup)",
+    backupDesc: "قبل از پایان روز یک نسخه کامل JSON از همه اطلاعات سیستم یا فایل اکسل دانلود کنید.",
+    backupJsonBtn: "دانلود بکاپ JSON",
+    backupExcelBtn: "خروجی فایل اکسل",
+    backupSuccess: "فایل بکاپ JSON سیستم دانلود شد",
   },
   pageHints: {
     dashboard: "از اینجا شروع کنید: یک کار سریع انتخاب کنید یا خلاصه تولید و فروش امروز را ببینید.",
@@ -455,6 +719,94 @@ const EASY_UX_PS: EasyUxDict = {
         howTo: "د راپورونو برخه پرانیزئ ترڅو پلور، لګښتونه او اکسل فایل وګورئ.",
       },
     ],
+  },
+  alerts: {
+    title: "بیړنۍ پاملرنه",
+    subtitle: "د نن ورځې هغه موارد چې سمدستي پاملرنې ته اړتیا لري",
+    allClear: "هر څه سم دي — هیڅ بیړنی خبرتیا نشته.",
+    lowStock: "{count} مصرفي مواد له ټاکلي حده کم دي",
+    pendingVoid: "{count} د ټکټ لغوه کولو غوښتنې تایید ته په تمه دي",
+    nearCreditLimit: "{count} پیرودونکي د کرېډیټ حد ته نږدې یا ترې اوښتي",
+    unpaidBills: "{count} د عرضه کوونکو نا تادیه شوي بلونه",
+    fleetServiceDue: "{count} ماشینونه سرویس یا ترمیم ته اړتیا لري",
+    reviewNow: "کتل",
+  },
+  share: {
+    printPdf: "چاپ / PDF خوندي کول",
+    downloadSheet: "چاپي پاڼه ډاونلوډول",
+    whatsapp: "واټساپ",
+    copyText: "د واټساپ لپاره کاپي کول",
+    copied: "متن د واټساپ لپاره کاپي شو",
+    receipt: "رسید",
+    invoiceDoc: "د بل چاپ",
+    statementDoc: "صورت‌حساب ډاونلوډول",
+  },
+  verifier: {
+    button: "د ټکټ / QR تصدیق",
+    title: "د دروازې ټکټ او QR تصدیق کوونکی",
+    subtitle: "د ټکټ نمبر (لکه KNT-...) ولیکئ یا سکین شوی QR متن ولګوئ ترڅو وزن او مهر تایید کړئ.",
+    placeholder: "KNT-2026-... یا سکین شوی QR متن ولیکئ",
+    checkBtn: "تصدیق",
+    validTitle: "معتبر او فعال ټکټ دی",
+    voidPendingTitle: "خبرداری: د لغوه کېدو په تمه دی",
+    voidedTitle: "نامعتبر — دا ټکټ لغوه شوی دی",
+    tamperedTitle: "د لاسوهنې خبرداری — QR سمون نه خوري",
+    notFoundTitle: "ټکټ ونه موندل شو",
+    notFoundDesc: "په دې سیسټم کې له دې نمبر سره هیڅ د ترازو ټکټ نشته.",
+    tamperedDesc: "سکین شوی وزن یا SHA-256 مهر د ترازو له اصلي ریکارډ سره توپیر لري.",
+    sealMatched: "SHA-256 مهر او خالص وزن تایید شو",
+    sealMismatch: "په QR معلوماتو کې توپیر وموندل شو",
+    sampleHint: "لارښوونه: د چټکې ازموینې لپاره لاندې پر کوم فعال ټکټ کلیک وکړئ.",
+  },
+  statement: {
+    viewStatement: "صورت‌حساب",
+    title: "د پیرودونکي صورت‌حساب او تاریخچه",
+    loadsCount: "بار شوي موټرونه",
+    totalBilled: "ټول بلونه",
+    totalPaid: "ټول تادیه شوي",
+    remainingBalance: "پاتې حساب",
+    recentLoads: "د ترازو ټکټونه (کانټه)",
+    invoicesList: "بلونه او انوایسونه",
+    paymentsList: "د تادیې رسیدونه",
+    noLoads: "تر اوسه د دې پیرودونکي لپاره د ترازو ټکټ نشته.",
+    noInvoices: "تر اوسه د دې پیرودونکي لپاره بل نشته.",
+    noPayments: "تر اوسه د دې پیرودونکي لپاره تادیه نشته.",
+  },
+  shiftReport: {
+    button: "د شیفټ پای راپور",
+    title: "د ورځني شیفټ پای لنډیز",
+    subtitle: "د نن ورځې د تولید، لیږد او نغدو پیسو لنډیز د چاپ او شریکولو لپاره چمتو دی.",
+    extracted: "استخراج (خام)",
+    processed: "تصفیه شوی تولید",
+    dispatched: "لېږل شوی (خالص)",
+    ticketsCount: "فعال ټکټونه",
+    revenue: "د پلور/لېږد ارزښت",
+    collected: "راټولې شوې نغدې/حوالې",
+    expenses: "د کان لګښتونه",
+    dieselUsed: "لګول شوی ډیزل",
+    pendingVoids: "انتظار لغوه غوښتنې",
+  },
+  forms: {
+    quickPresets: "چټک ټناژ:",
+    recoveryPreview: "حاصالت",
+    shrinkagePreview: "کمښت",
+    iodineOk: "د WHO معیار سره سم (۳۰–۶۰ ppm)",
+    iodineCheck: "د WHO معیار (۳۰–۶۰ ppm) وګورئ",
+    selectWorker: "کارکوونکی",
+    selectShift: "شیفټ",
+    shiftDay: "د ورځې شیفټ",
+    shiftNight: "د شپې شیفټ",
+    selectPpeKit: "د خوندیتوب وسایل",
+    ppeKitFull: "بشپړ سیټ (خولۍ، واسکټ، ماسک، دستکشې، بوټان)",
+    ppeKitRespirator: "تنفسي ماسک + د خوندیتوب دستکشې",
+    ppeKitHelmet: "سخته خولۍ + روښانه واسکټ",
+    logAttendanceBtn: "حاضري ثبتول",
+    issuePpeBtn: "وسایل سپارل",
+    backupTitle: "د معلوماتو چټک بکاپ (Backup)",
+    backupDesc: "د ورځې له پای ته رسېدو مخکې د ټولو معلوماتو JSON نسخه یا د اکسل فایل ډاونلوډ کړئ.",
+    backupJsonBtn: "د JSON بکاپ ډاونلوډول",
+    backupExcelBtn: "د اکسل فایل صادرول",
+    backupSuccess: "د سیسټم JSON بکاپ ډاونلوډ شو",
   },
   pageHints: {
     dashboard: "له دې ځایه پیل وکړئ: یو چټک کار وټاکئ یا د نن ورځې تولید او پلور لنډیز وګورئ.",

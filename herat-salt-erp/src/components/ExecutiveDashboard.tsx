@@ -3,26 +3,39 @@
 import React, { useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   BarChart3,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
+  Copy,
   DollarSign,
+  Download,
   Factory,
   Fuel,
   HardHat,
   Landmark,
   Lock,
+  MessageCircle,
   Mountain,
   Scale,
   TrendingUp,
+  X,
 } from "lucide-react";
 import {
+  ConsumableItem,
   CurrencyCode,
+  CustomerAccount,
   DailyProductionPoint,
   ExtractionLog,
+  FinancialEntry,
+  FleetAsset,
+  MineExpense,
   MineZone,
   ProcessingBatch,
+  SupplierBill,
   UserRole,
   WeighbridgeTicket,
 } from "@/types/erp";
@@ -32,6 +45,12 @@ import { ActiveTab } from "@/lib/navigation";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
+import {
+  buildWhatsAppUrl,
+  downloadShiftSummaryHtml,
+  formatShiftSummaryText,
+  ShiftSummaryData,
+} from "@/lib/export-reports";
 
 interface ExecutiveDashboardProps {
   t: TranslationDict;
@@ -44,9 +63,16 @@ interface ExecutiveDashboardProps {
   processingBatches?: ProcessingBatch[];
   tickets: WeighbridgeTicket[];
   weeklySeries: DailyProductionPoint[];
+  consumables?: ConsumableItem[];
+  customers?: CustomerAccount[];
+  supplierBills?: SupplierBill[];
+  fleetAssets?: FleetAsset[];
+  financialLedger?: FinancialEntry[];
+  mineExpenses?: MineExpense[];
   lang: "en" | "fa" | "ps";
   royaltyRateAfnPerMt?: number;
   onQuickAction?: (tab: ActiveTab, openForm?: boolean) => void;
+  onToast?: (msg: string) => void;
 }
 
 export function ExecutiveDashboard({
@@ -60,11 +86,19 @@ export function ExecutiveDashboard({
   processingBatches = [],
   tickets,
   weeklySeries,
+  consumables = [],
+  customers = [],
+  supplierBills = [],
+  fleetAssets = [],
+  financialLedger = [],
+  mineExpenses = [],
   lang,
   royaltyRateAfnPerMt = 350,
   onQuickAction,
+  onToast,
 }: ExecutiveDashboardProps) {
   const [showDetailed, setShowDetailed] = useState(false);
+  const [showShiftReport, setShowShiftReport] = useState(false);
   const ux = EASY_UX[lang];
   const perms = ROLE_PERMISSIONS[role];
   const totalExtractedToday = extractionLogs.reduce((acc, log) => acc + log.rawTonnageMt, 0);
@@ -79,6 +113,93 @@ export function ExecutiveDashboard({
   const pendingMompRoyaltyAfn = totalExtractedToday * royaltyRateAfnPerMt;
   const maxChartVal = Math.max(...weeklySeries.map((d) => Math.max(d.extractedMt, d.processedMt, d.dispatchedMt)), 100);
   const halfChartVal = Math.round(maxChartVal / 2);
+
+  // Smart Needs Attention alerts
+  const lowStockCount = consumables.filter((c) => c.stockQty <= c.reorderLevel).length;
+  const pendingVoidCount = tickets.filter((tk) => tk.status === "VOID_PENDING").length;
+  const nearCreditCount = customers.filter(
+    (c) => c.creditLimitAfn > 0 && c.outstandingAfn / c.creditLimitAfn >= 0.85
+  ).length;
+  const unpaidBillsCount = supplierBills.filter((b) => b.status === "UNPAID").length;
+  const fleetDueCount = fleetAssets.filter(
+    (f) => f.status === "SERVICE_DUE" || f.status === "DOWN"
+  ).length;
+
+  const urgentAlerts: Array<{
+    id: string;
+    tab: ActiveTab;
+    text: string;
+    tone: "amber" | "rose";
+  }> = [];
+
+  if (pendingVoidCount > 0 && (perms.canApproveVoidTicket || perms.canCreateWeighbridge)) {
+    urgentAlerts.push({
+      id: "voids",
+      tab: "weighbridge",
+      text: formatTranslationTemplate(ux.alerts.pendingVoid, { count: pendingVoidCount }),
+      tone: "rose",
+    });
+  }
+  if (lowStockCount > 0 && (perms.canManageInventory || perms.canManageProcessing)) {
+    urgentAlerts.push({
+      id: "stock",
+      tab: "stores",
+      text: formatTranslationTemplate(ux.alerts.lowStock, { count: lowStockCount }),
+      tone: "amber",
+    });
+  }
+  if (nearCreditCount > 0 && perms.canViewFinancials) {
+    urgentAlerts.push({
+      id: "credit",
+      tab: "finance",
+      text: formatTranslationTemplate(ux.alerts.nearCreditLimit, { count: nearCreditCount }),
+      tone: "rose",
+    });
+  }
+  if (unpaidBillsCount > 0 && perms.canViewFinancials) {
+    urgentAlerts.push({
+      id: "bills",
+      tab: "suppliers",
+      text: formatTranslationTemplate(ux.alerts.unpaidBills, { count: unpaidBillsCount }),
+      tone: "amber",
+    });
+  }
+  if (fleetDueCount > 0 && perms.canCreateExtractionLog) {
+    urgentAlerts.push({
+      id: "fleet",
+      tab: "extraction",
+      text: formatTranslationTemplate(ux.alerts.fleetServiceDue, { count: fleetDueCount }),
+      tone: "amber",
+    });
+  }
+
+  // End-of-shift summary calculations
+  const collectedAfn = financialLedger
+    .filter((f) => f.entryType === "RECEIVABLE_PAYMENT")
+    .reduce((sum, f) => sum + f.amountAfnEquiv, 0);
+  const expensesAfn = mineExpenses.reduce((sum, e) => sum + e.amountAfn, 0);
+  const shiftSummary: ShiftSummaryData = {
+    date: new Date().toISOString().slice(0, 10),
+    extractedMt: totalExtractedToday,
+    processedMt: processedTodayMt,
+    dispatchedMt: totalDispatchedMt,
+    activeTickets: activeOutboundTickets.length,
+    dispatchRevenueAfn: totalRevenueAfn,
+    collectedAfn,
+    expensesAfn,
+    dieselUsedL: totalFuelToday,
+    pendingVoids: pendingVoidCount,
+  };
+  const shiftWhatsAppText = formatShiftSummaryText(shiftSummary, currency, usdToAfn, lang);
+
+  async function copyShiftSummary() {
+    try {
+      await navigator.clipboard.writeText(shiftWhatsAppText);
+      onToast?.(ux.share.copied);
+    } catch {
+      // Fallback ignored silently
+    }
+  }
 
   const quickActions: Array<{
     tab: ActiveTab;
@@ -158,8 +279,18 @@ export function ExecutiveDashboard({
           </h1>
           <p className="page-subtitle">{ux.home.subGreeting}</p>
         </div>
-        <div className="text-xs mono tnum" style={{ color: "var(--text-secondary)" }}>
-          1 USD = {usdToAfn.toFixed(2)} AFN
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs mono tnum" style={{ color: "var(--text-secondary)" }}>
+            1 USD = {usdToAfn.toFixed(2)} AFN
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowShiftReport(true)}
+            className="btn py-1.5 px-3 text-xs"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            <span>{ux.shiftReport.button}</span>
+          </button>
         </div>
       </div>
 
@@ -207,6 +338,129 @@ export function ExecutiveDashboard({
             ))}
           </div>
         </section>
+      )}
+
+      {/* Smart Needs Attention Alerts */}
+      {urgentAlerts.length > 0 && onQuickAction && (
+        <section className="surface p-4 space-y-2.5" aria-label={ux.alerts.title}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "var(--amber)" }} />
+              <h2 className="text-xs font-semibold">{ux.alerts.title}</h2>
+              <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                — {ux.alerts.subtitle}
+              </span>
+            </div>
+            <span className="mono text-[11px] font-semibold" style={{ color: "var(--amber)" }}>
+              {urgentAlerts.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {urgentAlerts.map((alert) => (
+              <button
+                key={alert.id}
+                type="button"
+                onClick={() => onQuickAction(alert.tab, false)}
+                className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-start text-xs cursor-pointer transition-colors"
+                style={{
+                  background: alert.tone === "rose" ? "var(--rose-subtle)" : "var(--amber-subtle)",
+                  border: `1px solid color-mix(in srgb, ${alert.tone === "rose" ? "var(--rose)" : "var(--amber)"} 30%, transparent)`,
+                }}
+              >
+                <span className="font-medium" style={{ color: "var(--text-primary)" }}>
+                  {alert.text}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 font-semibold shrink-0"
+                  style={{ color: alert.tone === "rose" ? "var(--rose)" : "var(--amber)" }}
+                >
+                  {ux.alerts.reviewNow}
+                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* End-of-Shift Closing Report Modal */}
+      {showShiftReport && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ux.shiftReport.title}
+          style={{ background: "rgba(6, 5, 4, 0.65)", backdropFilter: "blur(4px)" }}
+          onMouseDown={() => setShowShiftReport(false)}
+        >
+          <div
+            className="surface modal-card w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+            style={{ boxShadow: "var(--shadow-xl)", borderColor: "var(--border-hover)" }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 pb-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+              <div>
+                <h2 className="text-base font-semibold flex items-center gap-2">
+                  <ClipboardCheck className="h-4 w-4" style={{ color: "var(--accent)" }} />
+                  {ux.shiftReport.title}
+                </h2>
+                <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+                  {ux.shiftReport.subtitle}
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowShiftReport(false)} className="btn btn-ghost btn-icon" aria-label={ux.guide.close}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <SummaryCell label={ux.shiftReport.extracted} value={`${formatNumber(shiftSummary.extractedMt, 1)} ${t.common.mt}`} />
+              <SummaryCell label={ux.shiftReport.processed} value={`${formatNumber(shiftSummary.processedMt, 1)} ${t.common.mt}`} />
+              <SummaryCell label={ux.shiftReport.dispatched} value={`${formatNumber(shiftSummary.dispatchedMt, 2)} ${t.common.mt} (${shiftSummary.activeTickets})`} />
+              <SummaryCell label={ux.shiftReport.dieselUsed} value={`${formatNumber(shiftSummary.dieselUsedL, 0)} ${t.common.liters}`} />
+              {perms.canViewFinancials && (
+                <>
+                  <SummaryCell label={ux.shiftReport.revenue} value={formatCurrency(shiftSummary.dispatchRevenueAfn, currency, usdToAfn)} accent />
+                  <SummaryCell label={ux.shiftReport.collected} value={formatCurrency(shiftSummary.collectedAfn, currency, usdToAfn)} green />
+                  <SummaryCell label={ux.shiftReport.expenses} value={formatCurrency(shiftSummary.expensesAfn, currency, usdToAfn)} />
+                </>
+              )}
+              <SummaryCell label={ux.shiftReport.pendingVoids} value={String(shiftSummary.pendingVoids)} />
+            </div>
+
+            {shiftSummary.pendingVoids === 0 && (
+              <div className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg" style={{ background: "var(--green-subtle)", color: "var(--green)" }}>
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{ux.alerts.allClear}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
+              <button type="button" onClick={copyShiftSummary} className="btn text-xs">
+                <Copy className="h-3.5 w-3.5" />
+                {ux.share.copyText}
+              </button>
+              <a
+                href={buildWhatsAppUrl(shiftWhatsAppText)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn text-xs"
+                style={{ color: "var(--green)" }}
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {ux.share.whatsapp}
+              </a>
+              <button
+                type="button"
+                onClick={() => downloadShiftSummaryHtml(shiftSummary, currency, usdToAfn, lang)}
+                className="btn btn-primary text-xs"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {ux.share.downloadSheet}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Essential Today's Overview (4 clean numbers) */}
@@ -457,6 +711,30 @@ function KpiCard({
         <p className="text-[11.5px] mt-1.5 min-h-[16px]" style={{ color: "var(--text-muted)" }}>
           {sub}
         </p>
+      </div>
+    </div>
+  );
+}
+
+function SummaryCell({
+  label,
+  value,
+  accent,
+  green,
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+  green?: boolean;
+}) {
+  return (
+    <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-hair)" }}>
+      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{label}</div>
+      <div
+        className="mono font-semibold text-sm mt-1"
+        style={{ color: green ? "var(--green)" : accent ? "var(--accent)" : "var(--text-primary)" }}
+      >
+        {value}
       </div>
     </div>
   );

@@ -8,7 +8,8 @@ import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
 import type { Phase2Dict } from "@/lib/i18n-phase2";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { UI_TEXT } from "@/lib/ui-text";
-import { Lock } from "lucide-react";
+import { EASY_UX } from "@/lib/easy-ux";
+import { Database, Download, FileSpreadsheet, Lock } from "lucide-react";
 import {
   AppSettings,
   CustomerAccount,
@@ -40,6 +41,8 @@ interface SettingsModuleProps {
   loadSettings: () => Promise<SettingsSnapshot>;
   saveSettings: (body: Record<string, unknown>) => Promise<string | null>;
   onChanged: () => Promise<void>;
+  onDownloadBackup?: () => void;
+  onExportExcel?: () => void;
 }
 
 const ROLES: UserRole[] = [
@@ -51,8 +54,9 @@ const ROLES: UserRole[] = [
   "HSE_COMPLIANCE_OFFICER",
 ];
 
-export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged }: SettingsModuleProps) {
+export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettings, saveSettings, onChanged, onDownloadBackup, onExportExcel }: SettingsModuleProps) {
   const labels = t2.settings;
+  const ux = EASY_UX[lang];
   const loadFailed = labels.loadFailed;
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [company, setCompany] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -151,6 +155,40 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
       {busy && <div role="status" className="alert-banner text-xs" style={{ color: "var(--text-secondary)" }}>{ui.saving}</div>}
       <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
+      {(onDownloadBackup || onExportExcel) && (
+        <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 max-w-xl">
+            <h3 className="section-heading flex items-center gap-2">
+              <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+              {ux.forms.backupTitle}
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {ux.forms.backupDesc}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onExportExcel && (
+              <button type="button" onClick={onExportExcel} className="btn text-xs">
+                <FileSpreadsheet className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
+                {ux.forms.backupExcelBtn}
+              </button>
+            )}
+            {onDownloadBackup && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDownloadBackup();
+                  setMessage(ux.forms.backupSuccess);
+                }}
+                className="btn btn-primary text-xs"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {ux.forms.backupJsonBtn}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
       <TranslationsEditor
         labels={labels}
         catalog={translationCatalog}

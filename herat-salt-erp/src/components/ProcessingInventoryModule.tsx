@@ -6,6 +6,7 @@ import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from
 import { InventoryTransfer, LangCode, ProcessingBatch, SaltGrade, UserRole, Warehouse, WarehouseStockItem, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
+import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -22,6 +23,7 @@ export function ProcessingInventoryModule({
   t, t2, lang, role, warehouses, warehouseStock, tickets = [], inventoryTransfers = [], processingBatches, onCreateBatch, onCreateTransfer,
 }: ProcessingInventoryModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
+  const ux = EASY_UX[lang];
   const [showForm, setShowForm] = useState(false);
   const [intakeTonnageMt, setIntakeTonnageMt] = useState(100);
   const [outputTonnageMt, setOutputTonnageMt] = useState(88);
@@ -35,6 +37,10 @@ export function ProcessingInventoryModule({
   const [trfGrade, setTrfGrade] = useState<SaltGrade>("REFINED_IODIZED_25KG");
   const [trfQty, setTrfQty] = useState(25);
   const [trfReason, setTrfReason] = useState("Dispatch staging transfer");
+
+  const shrinkagePreviewMt = Math.max(0, intakeTonnageMt - outputTonnageMt);
+  const recoveryPreviewPct = intakeTonnageMt > 0 ? Math.min(100, (outputTonnageMt / intakeTonnageMt) * 100) : 0;
+  const iodineInRange = iodinePpm >= 30 && iodinePpm <= 60;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,17 +63,46 @@ export function ProcessingInventoryModule({
         )}
       </div>
 
-      {/* New Batch Form */}
+      {/* Guided New Batch Form */}
       {showForm && perms.canManageProcessing && (
         <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span style={{ color: "var(--text-muted)" }}>{ux.forms.quickPresets}</span>
+            {[50, 100, 150, 200].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setIntakeTonnageMt(preset);
+                  setOutputTonnageMt(Math.round(preset * 0.88));
+                }}
+                className={`chip mono ${intakeTonnageMt === preset ? "active" : ""}`}
+              >
+                {preset} {t.common.mt}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Field label={t.weighbridge.saltGrade}><select value={saltGrade} onChange={(e) => setSaltGrade(e.target.value as SaltGrade)} className="field w-full">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select></Field>
             <Field label={t2.processing.warehouse}><select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className="field w-full">{warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {lang === "fa" ? w.nameFa : lang === "ps" ? w.namePs : w.nameEn}</option>)}</select></Field>
-            <Field label={t2.processing.intakeMt}><input type="number" step="0.5" min={1} required value={intakeTonnageMt} onChange={(e) => setIntakeTonnageMt(Number(e.target.value))} className="field w-full mono" /></Field>
-            <Field label={t2.processing.outputMt}><input type="number" step="0.5" min={0.5} max={intakeTonnageMt} required value={outputTonnageMt} onChange={(e) => setOutputTonnageMt(Number(e.target.value))} className="field w-full mono" /></Field>
+            <Field label={t2.processing.intakeMt}><input type="number" step="0.5" min={1} required value={intakeTonnageMt} onChange={(e) => setIntakeTonnageMt(Number(e.target.value))} className="field w-full mono font-semibold" /></Field>
+            <Field label={t2.processing.outputMt}><input type="number" step="0.5" min={0.5} max={intakeTonnageMt} required value={outputTonnageMt} onChange={(e) => setOutputTonnageMt(Number(e.target.value))} className="field w-full mono font-semibold" /></Field>
             <Field label={t2.processing.iodinePpm}><input type="number" step="0.5" min={0} required value={iodinePpm} onChange={(e) => setIodinePpm(Number(e.target.value))} className="field w-full mono" /></Field>
             <Field label={t2.processing.moistureAfter}><input type="number" step="0.1" min={0} required value={moistureAfterPct} onChange={(e) => setMoistureAfterPct(Number(e.target.value))} className="field w-full mono" /></Field>
           </div>
+
+          {/* Live Recovery & WHO Iodine Preview */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-xs" style={{ background: "var(--bg-elevated)" }}>
+            <div className="flex flex-wrap items-center gap-4 mono">
+              <span>{ux.forms.recoveryPreview}: <strong style={{ color: "var(--green)" }}>{recoveryPreviewPct.toFixed(1)}%</strong></span>
+              <span>{ux.forms.shrinkagePreview}: <strong style={{ color: "var(--amber)" }}>-{shrinkagePreviewMt.toFixed(1)} {t.common.mt}</strong></span>
+            </div>
+            <span className="font-medium" style={{ color: iodineInRange ? "var(--green)" : "var(--amber)" }}>
+              {iodineInRange ? ux.forms.iodineOk : ux.forms.iodineCheck}
+            </span>
+          </div>
+
           <div className="flex justify-end gap-2 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
             <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
             <button type="submit" className="btn btn-primary">{t2.processing.submitBatch}</button>

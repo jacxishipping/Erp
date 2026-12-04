@@ -2,14 +2,23 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
-import { Download, Landmark, Lock, Plus, Wallet } from "lucide-react";
-import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, LangCode, MompRoyaltyAssessment, TonnageContract, UserRole } from "@/types/erp";
+import { Copy, Download, FileText, Landmark, Lock, MessageCircle, Plus, Printer, Wallet, X } from "lucide-react";
+import { CurrencyCode, CustomerAccount, FinancialEntry, InvoiceRecord, LangCode, MompRoyaltyAssessment, TonnageContract, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
 import { EASY_UX } from "@/lib/easy-ux";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
+import {
+  buildWhatsAppUrl,
+  downloadBuyerStatementHtml,
+  downloadInvoicePrintableHtml,
+  downloadReceiptPrintableHtml,
+  formatBuyerStatementText,
+  formatInvoiceWhatsAppText,
+  formatReceiptWhatsAppText,
+} from "@/lib/export-reports";
 
 interface FinanceSalesModuleProps {
   t: TranslationDict;
@@ -21,9 +30,11 @@ interface FinanceSalesModuleProps {
   customers: CustomerAccount[];
   contracts?: TonnageContract[];
   invoices?: InvoiceRecord[];
+  tickets?: WeighbridgeTicket[];
   financialLedger: FinancialEntry[];
   mompRoyalties: MompRoyaltyAssessment[];
   initialOpenForm?: boolean;
+  onToast?: (msg: string) => void;
   onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">) => Promise<void>;
   onUpdateRoyaltyStatus: (royaltyId: string, status: "FILED" | "PAID") => Promise<void>;
   onRecordInvoicePayment?: (invoiceId: string, paymentAfn: number) => Promise<void>;
@@ -40,9 +51,11 @@ export function FinanceSalesModule({
   customers,
   contracts = [],
   invoices = [],
+  tickets = [],
   financialLedger,
   mompRoyalties,
   initialOpenForm = false,
+  onToast,
   onCreateEntry,
   onUpdateRoyaltyStatus,
   onRecordInvoicePayment,
@@ -51,6 +64,7 @@ export function FinanceSalesModule({
   const perms = ROLE_PERMISSIONS[role];
   const ux = EASY_UX[lang];
   const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canManageFinance));
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerAccount | null>(null);
   const [entryType, setEntryType] = useState<FinancialEntry["entryType"]>("RECEIVABLE_PAYMENT");
   const [counterparty, setCounterparty] = useState(customers[0]?.companyName || "");
   const [entryCurrency, setEntryCurrency] = useState<CurrencyCode>("AFN");
@@ -266,7 +280,17 @@ export function FinanceSalesModule({
                   <div className="progress-fill" style={{ width: `${pct}%`, background: pct >= 85 ? "var(--rose)" : "var(--accent)" }} />
                 </div>
               )}
-              <p className="text-[11px] mono" style={{ color: "var(--text-muted)" }}>{t2.finance.creditLimit}: {hasLimit ? formatCurrency(c.creditLimitAfn, currency, usdToAfn) : "—"}</p>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] mono" style={{ color: "var(--text-muted)" }}>{t2.finance.creditLimit}: {hasLimit ? formatCurrency(c.creditLimitAfn, currency, usdToAfn) : "—"}</p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomer(c)}
+                  className="btn py-1 px-2.5 text-[11px]"
+                >
+                  <FileText className="h-3 w-3" style={{ color: "var(--accent)" }} />
+                  {ux.statement.viewStatement}
+                </button>
+              </div>
             </div>
           );
         })}
@@ -290,6 +314,26 @@ export function FinanceSalesModule({
                   <td className="text-end mono font-semibold">
                     {formatCurrency(f.amountAfnEquiv, currency, f.lockedUsdToAfn)}
                     <span className="block text-[10px] font-normal" style={{ color: "var(--text-muted)" }}>({f.amount} {f.currency} @ {f.lockedUsdToAfn})</span>
+                    <div className="inline-flex items-center gap-1 mt-1 font-sans">
+                      <button
+                        type="button"
+                        onClick={() => downloadReceiptPrintableHtml(f, currency, f.lockedUsdToAfn, lang)}
+                        className="btn btn-ghost py-0.5 px-1.5 text-[10.5px]"
+                        title={ux.share.receipt}
+                      >
+                        <Printer className="h-3 w-3" /> {ux.share.receipt}
+                      </button>
+                      <a
+                        href={buildWhatsAppUrl(formatReceiptWhatsAppText(f, currency, f.lockedUsdToAfn, lang))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-ghost py-0.5 px-1.5 text-[10.5px]"
+                        style={{ color: "var(--green)" }}
+                        title={ux.share.whatsapp}
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                      </a>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -369,8 +413,26 @@ export function FinanceSalesModule({
                       total: formatCurrency(inv.totalAfn, currency, inv.lockedUsdToAfn),
                     })}</div>
                   </div>
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className={inv.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.finance.statuses[inv.status]}</span>
+                    <button
+                      type="button"
+                      onClick={() => downloadInvoicePrintableHtml(inv, currency, inv.lockedUsdToAfn, lang)}
+                      className="btn py-1 px-2 text-[11px]"
+                      title={ux.share.invoiceDoc}
+                    >
+                      <Printer className="h-3 w-3" />
+                    </button>
+                    <a
+                      href={buildWhatsAppUrl(formatInvoiceWhatsAppText(inv, currency, inv.lockedUsdToAfn, lang))}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn py-1 px-2 text-[11px]"
+                      style={{ color: "var(--green)" }}
+                      title={ux.share.whatsapp}
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                    </a>
                     {remaining > 0 && perms.canManageFinance && onRecordInvoicePayment && (
                       <button type="button" onClick={() => onRecordInvoicePayment(inv.id, remaining)} className="btn btn-primary py-1 px-2.5 text-[11px]">
                         {t2.finance.settleBalance}
@@ -381,6 +443,213 @@ export function FinanceSalesModule({
               );
             })}
             {invoices.length === 0 ? <p className="empty-state">{t2.parity.common.noRecordsYet}</p> : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Buyer Statement Slide-Over Drawer */}
+      {selectedCustomer && (
+        <BuyerStatementDrawer
+          customer={selectedCustomer}
+          tickets={tickets.filter((tk) => tk.counterpartyName === selectedCustomer.companyName)}
+          invoices={invoices.filter((inv) => inv.customerName === selectedCustomer.companyName)}
+          payments={financialLedger.filter((f) => f.counterparty === selectedCustomer.companyName)}
+          currency={currency}
+          usdToAfn={usdToAfn}
+          lang={lang}
+          t={t}
+          t2={t2}
+          ux={ux}
+          onToast={onToast}
+          onClose={() => setSelectedCustomer(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function BuyerStatementDrawer({
+  customer,
+  tickets,
+  invoices,
+  payments,
+  currency,
+  usdToAfn,
+  lang,
+  t,
+  t2,
+  ux,
+  onToast,
+  onClose,
+}: {
+  customer: CustomerAccount;
+  tickets: WeighbridgeTicket[];
+  invoices: InvoiceRecord[];
+  payments: FinancialEntry[];
+  currency: CurrencyCode;
+  usdToAfn: number;
+  lang: LangCode;
+  t: TranslationDict;
+  t2: Phase2Dict;
+  ux: (typeof EASY_UX)["en"];
+  onToast?: (msg: string) => void;
+  onClose: () => void;
+}) {
+  const totalMt = tickets.reduce((s, tk) => s + tk.netWeightKg / 1000, 0);
+  const totalBilled = invoices.reduce((s, inv) => s + inv.totalAfn, 0);
+  const totalPaid = payments.reduce((s, p) => s + p.amountAfnEquiv, 0);
+  const shareText = formatBuyerStatementText({
+    customer,
+    tickets,
+    invoices,
+    payments,
+    currency,
+    usdToAfn,
+    lang,
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      style={{ background: "rgba(6, 5, 4, 0.62)", backdropFilter: "blur(4px)" }}
+      onMouseDown={onClose}
+    >
+      <div
+        className="surface drawer-panel w-full max-w-lg h-full rounded-none p-6 flex flex-col justify-between overflow-y-auto"
+        style={{ boxShadow: "var(--shadow-xl)" }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="space-y-5">
+          <div className="flex items-start justify-between gap-3 pb-3.5" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+            <div>
+              <span className="code-tag">{customer.code}</span>
+              <h3 className="text-base font-semibold mt-1.5">{customer.companyName}</h3>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {ux.statement.title} {customer.phone ? `· ${customer.phone}` : ""}
+              </p>
+            </div>
+            <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label={t.weighbridge.close}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
+              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{ux.statement.loadsCount}</div>
+              <div className="mono font-semibold text-sm mt-0.5">{tickets.length} ({formatNumber(totalMt, 2)} {t.common.mt})</div>
+            </div>
+            <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
+              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{ux.statement.totalBilled}</div>
+              <div className="mono font-semibold text-sm mt-0.5">{formatCurrency(totalBilled, currency, usdToAfn)}</div>
+            </div>
+            <div className="p-3 rounded-lg" style={{ background: "var(--green-subtle)" }}>
+              <div className="text-[11px]" style={{ color: "var(--green)" }}>{ux.statement.totalPaid}</div>
+              <div className="mono font-semibold text-sm mt-0.5" style={{ color: "var(--green)" }}>{formatCurrency(totalPaid, currency, usdToAfn)}</div>
+            </div>
+            <div className="p-3 rounded-lg" style={{ background: "var(--accent-subtle)" }}>
+              <div className="text-[11px]" style={{ color: "var(--accent)" }}>{ux.statement.remainingBalance}</div>
+              <div className="mono font-semibold text-sm mt-0.5" style={{ color: "var(--accent)" }}>{formatCurrency(customer.outstandingAfn, currency, usdToAfn)}</div>
+            </div>
+          </div>
+
+          {/* Loads */}
+          <div className="space-y-2">
+            <h4 className="section-heading">{ux.statement.recentLoads}</h4>
+            {tickets.length === 0 ? (
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{ux.statement.noLoads}</p>
+            ) : (
+              <div className="divide-y rounded-lg px-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-hair)" }}>
+                {tickets.slice(0, 8).map((tk) => (
+                  <div key={tk.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="mono font-semibold">{tk.ticketNumber}</span>
+                      <span className="ms-2" style={{ color: "var(--text-secondary)" }}>{tk.truckPlate}</span>
+                    </div>
+                    <span className="mono font-semibold" style={{ color: "var(--green)" }}>
+                      {(tk.netWeightKg / 1000).toFixed(2)} {t.common.mt}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Invoices */}
+          <div className="space-y-2">
+            <h4 className="section-heading">{ux.statement.invoicesList}</h4>
+            {invoices.length === 0 ? (
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{ux.statement.noInvoices}</p>
+            ) : (
+              <div className="divide-y rounded-lg px-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-hair)" }}>
+                {invoices.map((inv) => (
+                  <div key={inv.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="mono font-semibold">{inv.invoiceNumber}</div>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{t2.finance.statuses[inv.status]}</div>
+                    </div>
+                    <span className="mono font-semibold">{formatCurrency(inv.totalAfn, currency, inv.lockedUsdToAfn)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Payments */}
+          <div className="space-y-2">
+            <h4 className="section-heading">{ux.statement.paymentsList}</h4>
+            {payments.length === 0 ? (
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{ux.statement.noPayments}</p>
+            ) : (
+              <div className="divide-y rounded-lg px-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-hair)" }}>
+                {payments.map((p) => (
+                  <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-medium">{paymentMethodLabel(p.method, t)}</div>
+                      <div className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{p.recordedAt.slice(0, 10)} {p.hawalaCode ? `· ${p.hawalaCode}` : ""}</div>
+                    </div>
+                    <span className="mono font-semibold" style={{ color: "var(--green)" }}>{formatCurrency(p.amountAfnEquiv, currency, p.lockedUsdToAfn)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2.5 pt-4 mt-4" style={{ borderTop: "1px solid var(--border-hair)" }}>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(shareText);
+                  onToast?.(ux.share.copied);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="btn flex-1 justify-center text-xs"
+            >
+              <Copy className="h-3.5 w-3.5" /> {ux.share.copyText}
+            </button>
+            <a
+              href={buildWhatsAppUrl(shareText)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn flex-1 justify-center text-xs"
+              style={{ color: "var(--green)" }}
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> {ux.share.whatsapp}
+            </a>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="btn btn-ghost">{t.weighbridge.close}</button>
+            <button
+              type="button"
+              onClick={() => downloadBuyerStatementHtml({ customer, tickets, invoices, payments, currency, usdToAfn, lang })}
+              className="btn btn-primary text-xs"
+            >
+              <Download className="h-3.5 w-3.5" /> {ux.share.statementDoc}
+            </button>
           </div>
         </div>
       </div>
