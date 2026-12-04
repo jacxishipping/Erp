@@ -140,7 +140,11 @@ fun CustomersContractsScreen(
                 Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Add buyer account", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     MineTextField(name, { name = it }, "Company name")
-                    MineFilterRow(listOf("WHOLESALER" to "Wholesaler", "EXPORT_BUYER" to "Export", "FOOD_PROCESSOR" to "Processor"), type) { type = it }
+                    MineFilterRow(
+                        items = listOf("WHOLESALER" to "Wholesaler", "EXPORT_BUYER" to "Export", "FOOD_PROCESSOR" to "Processor"),
+                        selected = type,
+                        onSelect = { type = it },
+                    )
                     MineTextField(phone, { phone = it }, "Phone")
                     MineTextField(limit, { limit = it }, "Credit limit (AFN)", keyboardType = KeyboardType.Number)
                     MineSegmentedTabs(
@@ -167,7 +171,11 @@ fun CustomersContractsScreen(
                 Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Create tonnage contract", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     MineTextField(cust, { cust = it }, "Customer name")
-                    MineFilterRow(SaltGrade.entries.map { it to Localization.saltGradeLabel(it, state.lang) }, grade) { grade = it }
+                    MineFilterRow(
+                        items = SaltGrade.entries.map { it to Localization.saltGradeLabel(it, state.lang) },
+                        selected = grade,
+                        onSelect = { grade = it },
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MineTextField(mt, { mt = it }, "Contracted MT", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                         MineTextField(tierPrice, { tierPrice = it }, "Tier AFN/MT", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
@@ -287,8 +295,16 @@ fun AccountingGlScreen(
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Post double-entry journal", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineTextField(memo, { memo = it }, "Memo / description")
-                MineFilterRow(state.erp.glAccounts.map { it.code to "Dr ${it.code}" }, dr) { dr = it }
-                MineFilterRow(state.erp.glAccounts.map { it.code to "Cr ${it.code}" }, cr) { cr = it }
+                MineFilterRow(
+                    items = state.erp.glAccounts.map { it.code to "Dr ${it.code}" },
+                    selected = dr,
+                    onSelect = { dr = it },
+                )
+                MineFilterRow(
+                    items = state.erp.glAccounts.map { it.code to "Cr ${it.code}" },
+                    selected = cr,
+                    onSelect = { cr = it },
+                )
                 if (dr == cr) {
                     MineAlertBanner("Debit and credit accounts must be different.", StatusTone.WARNING)
                 }
@@ -368,7 +384,11 @@ fun MineExpensesScreen(
             val amtVal = amt.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Record mine expense", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                MineFilterRow(listOf("Diesel & Lubricants" to "Diesel", "Site Catering" to "Catering", "Spare Parts" to "Parts", "Blasting" to "Blasting"), cat) { cat = it }
+                MineFilterRow(
+                    items = listOf("Diesel & Lubricants" to "Diesel", "Site Catering" to "Catering", "Spare Parts" to "Parts", "Blasting" to "Blasting"),
+                    selected = cat,
+                    onSelect = { cat = it },
+                )
                 MineTextField(desc, { desc = it }, "Description")
                 MineTextField(payee, { payee = it }, "Payee / Vendor")
                 MineTextField(amt, { amt = it }, "Amount (AFN)", keyboardType = KeyboardType.Number)

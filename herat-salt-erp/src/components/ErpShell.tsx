@@ -587,6 +587,26 @@ export function ErpShell() {
     return res.ok ? null : data.error || t.shell.feedback.settingsSaveFailed;
   }, [authHeaders, t.shell.feedback.settingsSaveFailed]);
 
+  const handleSaveZone = useCallback(async (zone: Partial<MineZone>) => {
+    const failure = await saveSettings({ section: "zone", ...zone });
+    if (failure) throw new Error(failure);
+    await loadErpState();
+    showToast(formatTranslationTemplate(t2.settings.zoneSaved, { code: String(zone.code || "") }));
+  }, [saveSettings, loadErpState, showToast, t2.settings.zoneSaved]);
+
+  const handleDeleteZone = useCallback(async (code: string) => {
+    const failure = await saveSettings({ section: "delete_zone", code });
+    if (failure) throw new Error(failure);
+    await loadErpState();
+    showToast(
+      lang === "fa"
+        ? `ساحه ${code} حذف شد.`
+        : lang === "ps"
+          ? `ساحه ${code} حذف شوه.`
+          : `Deleted quarry zone ${code}.`
+    );
+  }, [saveSettings, loadErpState, showToast, lang]);
+
   const perms = role ? ROLE_PERMISSIONS[role] : null;
 
   const canAccessTab = (tab: ActiveTab) => {
@@ -986,6 +1006,8 @@ export function ErpShell() {
               royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
               onQuickAction={(tab, openForm) => navigateTo(tab, Boolean(openForm))}
               onToast={showToast}
+              onSaveZone={handleSaveZone}
+              onDeleteZone={handleDeleteZone}
             />
           )}
           {role && activeTab === "weighbridge" && (
@@ -1018,6 +1040,8 @@ export function ErpShell() {
               initialOpenForm={autoOpenForm?.tab === "extraction"}
               onCreateExtraction={handleCreateExtraction}
               onFleetMaintenance={handleFleetMaintenance}
+              onSaveZone={handleSaveZone}
+              onDeleteZone={handleDeleteZone}
             />
           )}
           {role && activeTab === "processing" && (

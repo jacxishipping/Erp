@@ -195,7 +195,13 @@ async function pullOperations(store: ErpServerState) {
   const pool = getPgPool();
   if (!pool) return;
   const [zones, rate, stock, finance, hse, customers, invoices, payroll, expenses] = await Promise.all([
-    pool.query("SELECT code, gps_coords, today_extracted_mt, estimated_reserves_mt, daily_target_mt FROM mine_zones"),
+    pool.query(
+      `SELECT id::text, code, region, name_en, name_fa, name_ps, zone_type::text,
+              COALESCE(gps_coords, '') AS gps_coords, today_extracted_mt,
+              estimated_reserves_mt, daily_target_mt, is_active
+       FROM mine_zones
+       ORDER BY created_at ASC, code ASC`
+    ),
     pool.query("SELECT usd_to_afn FROM exchange_rates ORDER BY rate_date DESC LIMIT 1"),
     pool.query("SELECT warehouse_code, salt_grade, quantity_mt, capacity_mt FROM warehouse_stock"),
     pool.query(
@@ -251,14 +257,28 @@ async function pullOperations(store: ErpServerState) {
     recordedAt: new Date(String(row.created_at)).toISOString(),
   }));
   if (rate.rows[0]) store.usdToAfn = num(rate.rows[0].usd_to_afn);
-  for (const row of zones.rows) {
-    const zone = store.zones.find((item) => item.code === row.code);
-    if (!zone) continue;
-    if (row.gps_coords) zone.gpsCoords = String(row.gps_coords);
-    zone.todayExtractedMt = num(row.today_extracted_mt) || zone.todayExtractedMt;
-    zone.estimatedReservesMt = num(row.estimated_reserves_mt);
-    zone.dailyTargetMt = num(row.daily_target_mt);
-  }
+  const existingByCode = new Map(store.zones.map((z) => [z.code, z]));
+  store.zones = zones.rows.map((row) => {
+    const code = String(row.code);
+    const prev = existingByCode.get(code);
+    const region = row.region === "Kuhsan" ? "Kuhsan" : "Ghoryan";
+    const zoneType =
+      row.zone_type === "TUNNEL" || row.zone_type === "BRINE_PAN" ? row.zone_type : "PIT";
+    return {
+      id: prev?.id || String(row.id),
+      code,
+      region,
+      nameEn: String(row.name_en || code),
+      nameFa: String(row.name_fa || row.name_en || code),
+      namePs: String(row.name_ps || row.name_en || code),
+      zoneType,
+      gpsCoords: String(row.gps_coords || ""),
+      estimatedReservesMt: num(row.estimated_reserves_mt),
+      dailyTargetMt: num(row.daily_target_mt),
+      todayExtractedMt: num(row.today_extracted_mt) || prev?.todayExtractedMt || 0,
+      isActive: Boolean(row.is_active),
+    };
+  });
   for (const row of stock.rows) {
     const item = store.warehouseStock.find(
       (stockItem) => stockItem.warehouseCode === row.warehouse_code && stockItem.saltGrade === row.salt_grade

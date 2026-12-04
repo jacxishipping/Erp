@@ -162,11 +162,21 @@ export async function readOperators(): Promise<OperatorAccount[]> {
 export async function writeZone(zone: MineZone): Promise<void> {
   const pool = getPgPool();
   if (!pool) return;
-  const res = await pool.query(
-    `UPDATE mine_zones SET
-       region = $2, name_en = $3, name_fa = $4, name_ps = $5, zone_type = $6::zone_type,
-       gps_coords = $7, estimated_reserves_mt = $8, daily_target_mt = $9, is_active = $10
-     WHERE code = $1`,
+  await pool.query(
+    `INSERT INTO mine_zones (
+       code, region, name_en, name_fa, name_ps, zone_type,
+       gps_coords, estimated_reserves_mt, daily_target_mt, is_active
+     ) VALUES ($1, $2, $3, $4, $5, $6::zone_type, $7, $8, $9, $10)
+     ON CONFLICT (code) DO UPDATE SET
+       region = EXCLUDED.region,
+       name_en = EXCLUDED.name_en,
+       name_fa = EXCLUDED.name_fa,
+       name_ps = EXCLUDED.name_ps,
+       zone_type = EXCLUDED.zone_type,
+       gps_coords = EXCLUDED.gps_coords,
+       estimated_reserves_mt = EXCLUDED.estimated_reserves_mt,
+       daily_target_mt = EXCLUDED.daily_target_mt,
+       is_active = EXCLUDED.is_active`,
     [
       zone.code,
       zone.region,
@@ -180,7 +190,45 @@ export async function writeZone(zone: MineZone): Promise<void> {
       zone.isActive,
     ]
   );
-  if (res.rowCount === 0) throw new Error("That quarry zone is not in the database.");
+}
+
+export async function deleteZoneDb(code: string): Promise<void> {
+  const pool = getPgPool();
+  if (!pool) return;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT id FROM mine_zones WHERE code = $1 LIMIT 1",
+      [code]
+    );
+    const zoneId = found.rows[0]?.id as string | undefined;
+    if (!zoneId) {
+      await client.query("ROLLBACK");
+      return;
+    }
+
+    const logCount = await client.query(
+      "SELECT COUNT(*)::int AS cnt FROM extraction_logs WHERE zone_id = $1",
+      [zoneId]
+    );
+    if (Number(logCount.rows[0]?.cnt ?? 0) > 0) {
+      await client.query("ROLLBACK");
+      throw new Error(
+        "Cannot delete this zone because extraction logs exist for it. Edit the zone and turn off Active instead."
+      );
+    }
+
+    await client.query("UPDATE weighbridge_tickets SET zone_id = NULL WHERE zone_id = $1", [zoneId]);
+    await client.query("UPDATE hse_incidents SET zone_id = NULL WHERE zone_id = $1", [zoneId]);
+    await client.query("DELETE FROM mine_zones WHERE id = $1", [zoneId]);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function writeWarehouse(warehouse: Warehouse): Promise<void> {

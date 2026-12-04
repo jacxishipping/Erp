@@ -458,8 +458,8 @@ fun MineSearchBar(
 fun <T> MineSegmentedTabs(
     items: List<Pair<T, String>>,
     selected: T,
-    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    onSelect: (T) -> Unit,
 ) {
     val c = LocalMineColors.current
     val haptic = LocalHapticFeedback.current
@@ -518,11 +518,12 @@ fun <T> MineSegmentedTabs(
 fun <T> MineFilterRow(
     items: List<Pair<T, String>>,
     selected: T,
+    modifier: Modifier = Modifier,
     onSelect: (T) -> Unit,
 ) {
     val c = LocalMineColors.current
     val haptic = LocalHapticFeedback.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(items) { (value, label) ->
             val active = value == selected
             val shape = RoundedCornerShape(8.dp)

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { jsonError, requireActor } from "@/lib/api-auth";
 import { ensureStoreHydrated } from "@/lib/server-store";
 import {
+  deleteZoneSettings,
   refreshSettingsStore,
   saveCompanySettings,
   saveCustomerSettings,
@@ -40,6 +41,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ translationCatalog: await saveTranslationSettings(actor, body.catalog) });
     }
     if (section === "zone") return NextResponse.json({ zone: await saveZoneSettings(actor, body) });
+    if (section === "delete_zone") {
+      return NextResponse.json({ deleted: true, ...(await deleteZoneSettings(actor, String(body.code || ""))) });
+    }
     if (section === "warehouse") {
       return NextResponse.json({ warehouse: await saveWarehouseSettings(actor, body) });
     }

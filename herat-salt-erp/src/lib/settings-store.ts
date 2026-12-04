@@ -1,6 +1,7 @@
 import { StoreActor } from "@/lib/actor";
 import { hashPasswordScrypt } from "@/lib/db";
 import {
+  deleteZoneDb,
   isUserRole,
   readAppSettings,
   readOperators,
@@ -85,24 +86,76 @@ export async function saveCompanySettings(
   return { appSettings, usdToAfn };
 }
 
-export async function saveZoneSettings(actor: StoreActor, input: MineZone): Promise<MineZone> {
+export async function saveZoneSettings(actor: StoreActor, input: Partial<MineZone>): Promise<MineZone> {
   requireOwner(actor);
-  const zone = erpStore.zones.find((item) => item.code === String(input.code || "").trim());
-  if (!zone) throw new Error("That quarry zone is not in the ledger.");
+  const code = text(input.code, "Zone code").toUpperCase();
+  if (!/^[A-Z0-9_-]{2,24}$/.test(code)) {
+    throw new Error("Zone code must be 2-24 characters (letters, numbers, hyphen, or underscore).");
+  }
   if (input.region !== "Ghoryan" && input.region !== "Kuhsan") throw new Error("Region must be Ghoryan or Kuhsan.");
-  if (!["PIT", "TUNNEL", "BRINE_PAN"].includes(input.zoneType)) throw new Error("Zone type is not recognized.");
-  zone.region = input.region;
-  zone.nameEn = text(input.nameEn, "English name");
-  zone.nameFa = text(input.nameFa, "Dari name");
-  zone.namePs = text(input.namePs, "Pashto name");
-  zone.zoneType = input.zoneType;
-  zone.gpsCoords = String(input.gpsCoords || "").trim();
-  zone.estimatedReservesMt = nonNegative(input.estimatedReservesMt, "Reserves");
-  zone.dailyTargetMt = nonNegative(input.dailyTargetMt, "Daily target");
-  zone.isActive = Boolean(input.isActive);
+  if (!["PIT", "TUNNEL", "BRINE_PAN"].includes(String(input.zoneType))) throw new Error("Zone type is not recognized.");
+
+  const nameEn = text(input.nameEn, "English name");
+  const nameFa = String(input.nameFa || "").trim() || nameEn;
+  const namePs = String(input.namePs || "").trim() || nameEn;
+  const gpsCoords = String(input.gpsCoords || "").trim();
+  const estimatedReservesMt = nonNegative(input.estimatedReservesMt ?? 0, "Reserves");
+  const dailyTargetMt = nonNegative(input.dailyTargetMt ?? 0, "Daily target");
+  const isActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
+
+  const existing = erpStore.zones.find((item) => item.code.toUpperCase() === code);
+  const zone: MineZone = existing
+    ? Object.assign(existing, {
+        region: input.region,
+        nameEn,
+        nameFa,
+        namePs,
+        zoneType: input.zoneType as MineZone["zoneType"],
+        gpsCoords,
+        estimatedReservesMt,
+        dailyTargetMt,
+        isActive,
+      })
+    : {
+        id: `zone-${code.toLowerCase()}`,
+        code,
+        region: input.region,
+        nameEn,
+        nameFa,
+        namePs,
+        zoneType: input.zoneType as MineZone["zoneType"],
+        gpsCoords,
+        estimatedReservesMt,
+        dailyTargetMt,
+        todayExtractedMt: 0,
+        isActive,
+      };
+
   await writeZone(zone);
+  if (!existing) {
+    erpStore.zones.push(zone);
+  }
   persistErpStore(false);
   return zone;
+}
+
+export async function deleteZoneSettings(actor: StoreActor, rawCode: string): Promise<{ code: string }> {
+  requireOwner(actor);
+  const code = text(rawCode, "Zone code").toUpperCase();
+  const index = erpStore.zones.findIndex((item) => item.code.toUpperCase() === code);
+  if (index === -1) {
+    throw new Error("That quarry zone is not in the ledger.");
+  }
+  const hasLogs = erpStore.extractionLogs.some((log) => log.zoneCode.toUpperCase() === code);
+  if (hasLogs) {
+    throw new Error(
+      "Cannot delete this zone because extraction logs exist for it. Edit the zone and turn off Active instead."
+    );
+  }
+  await deleteZoneDb(erpStore.zones[index].code);
+  erpStore.zones.splice(index, 1);
+  persistErpStore(false);
+  return { code };
 }
 
 export async function saveWarehouseSettings(actor: StoreActor, input: Warehouse): Promise<Warehouse> {

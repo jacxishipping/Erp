@@ -9,7 +9,8 @@ import type { Phase2Dict } from "@/lib/i18n-phase2";
 import { DATA_TABLE_LABELS } from "@/lib/data-table-labels";
 import { UI_TEXT } from "@/lib/ui-text";
 import { EASY_UX } from "@/lib/easy-ux";
-import { Database, Download, FileSpreadsheet, Lock } from "lucide-react";
+import { Database, Download, FileSpreadsheet, Lock, Plus, Trash2 } from "lucide-react";
+import { ZoneFormModal } from "@/components/ZoneFormModal";
 import {
   AppSettings,
   CustomerAccount,
@@ -67,6 +68,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ui = useMemo(() => applyTranslationOverrides(UI_TEXT[lang], translationCatalog[lang]), [lang, translationCatalog]);
+  const [showAddZone, setShowAddZone] = useState(false);
   const [newOperator, setNewOperator] = useState<OperatorAccount & { password: string }>({
     email: "",
     fullName: "",
@@ -217,14 +219,46 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       </section>
 
       <section className="space-y-3">
-        <h3 className="section-heading">
-          {labels.quarryZones}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="section-heading">
+            {labels.quarryZones}
+          </h3>
+          <button type="button" className="btn btn-primary text-xs py-1.5 px-3" onClick={() => setShowAddZone(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            {lang === "fa" ? "افزودن ساحه" : lang === "ps" ? "نوې ساحه" : "Add Zone"}
+          </button>
+        </div>
         {snapshot.zones.map((zone) => (
-          <ZoneEditor key={zone.code + JSON.stringify(zone)} labels={labels} zone={zone} onSave={(next) => commit({ section: "zone", ...next }, formatTranslationTemplate(labels.zoneSaved, { code: next.code }))} />
+          <ZoneEditor
+            key={zone.code + JSON.stringify(zone)}
+            labels={labels}
+            lang={lang}
+            zone={zone}
+            onSave={(next) => commit({ section: "zone", ...next }, formatTranslationTemplate(labels.zoneSaved, { code: next.code }))}
+            onDelete={(code) =>
+              commit(
+                { section: "delete_zone", code },
+                lang === "fa" ? `ساحه ${code} حذف شد.` : lang === "ps" ? `ساحه ${code} حذف شوه.` : `Deleted quarry zone ${code}.`
+              )
+            }
+          />
         ))}
         {snapshot.zones.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noZones}</p> : null}
       </section>
+      {showAddZone && (
+        <ZoneFormModal
+          lang={lang}
+          zone={null}
+          onSave={async (next) => {
+            const ok = await commit(
+              { section: "zone", ...next },
+              formatTranslationTemplate(labels.zoneSaved, { code: String(next.code || "") })
+            );
+            if (!ok) throw new Error(labels.saveFailed);
+          }}
+          onClose={() => setShowAddZone(false)}
+        />
+      )}
 
       <section className="space-y-3">
         <h3 className="section-heading">
@@ -476,8 +510,21 @@ function LanguagePreference({ labels, lang, onLanguageChange }: { labels: Phase2
   );
 }
 
-function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: MineZone) => void; labels: Phase2Dict["settings"] }) {
+function ZoneEditor({
+  zone,
+  onSave,
+  onDelete,
+  labels,
+  lang,
+}: {
+  zone: MineZone;
+  onSave: (zone: MineZone) => void;
+  onDelete: (code: string) => void;
+  labels: Phase2Dict["settings"];
+  lang: LangCode;
+}) {
   const [draft, setDraft] = useState(zone);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   return (
     <div className="surface p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
@@ -497,7 +544,39 @@ function ZoneEditor({ zone, onSave, labels }: { zone: MineZone; onSave: (zone: M
         <Field label={labels.reserves} value={String(draft.estimatedReservesMt)} onChange={(value) => setDraft({ ...draft, estimatedReservesMt: Number(value) })} />
         <Field label={labels.dailyTarget} value={String(draft.dailyTargetMt)} onChange={(value) => setDraft({ ...draft, dailyTargetMt: Number(value) })} />
       </div>
-      <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveZone}</button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button type="button" className="btn" onClick={() => onSave(draft)}>{labels.saveZone}</button>
+        {confirmingDelete ? (
+          <div className="flex items-center gap-2">
+            <span className="text-xs" style={{ color: "var(--rose)" }}>
+              {lang === "fa" ? "حذف شود؟" : lang === "ps" ? "حذف شي؟" : "Confirm delete?"}
+            </span>
+            <button type="button" className="btn btn-ghost text-xs py-1 px-2" onClick={() => setConfirmingDelete(false)}>
+              {lang === "fa" ? "انصراف" : lang === "ps" ? "لغوه" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger text-xs py-1 px-2.5"
+              onClick={() => {
+                setConfirmingDelete(false);
+                onDelete(draft.code);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {lang === "fa" ? "بله، حذف" : lang === "ps" ? "هو، حذف" : "Delete"}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-danger text-xs"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {lang === "fa" ? "حذف ساحه" : lang === "ps" ? "ساحه حذف کړئ" : "Delete Zone"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

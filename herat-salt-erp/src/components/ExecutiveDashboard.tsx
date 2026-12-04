@@ -20,10 +20,14 @@ import {
   Lock,
   MessageCircle,
   Mountain,
+  Pencil,
+  Plus,
   Scale,
+  Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
+import { ZoneFormModal } from "@/components/ZoneFormModal";
 import {
   ConsumableItem,
   CurrencyCode,
@@ -73,6 +77,8 @@ interface ExecutiveDashboardProps {
   royaltyRateAfnPerMt?: number;
   onQuickAction?: (tab: ActiveTab, openForm?: boolean) => void;
   onToast?: (msg: string) => void;
+  onSaveZone?: (zone: Partial<MineZone>) => Promise<void>;
+  onDeleteZone?: (code: string) => Promise<void>;
 }
 
 export function ExecutiveDashboard({
@@ -96,11 +102,19 @@ export function ExecutiveDashboard({
   royaltyRateAfnPerMt = 350,
   onQuickAction,
   onToast,
+  onSaveZone,
+  onDeleteZone,
 }: ExecutiveDashboardProps) {
   const [showDetailed, setShowDetailed] = useState(false);
   const [showShiftReport, setShowShiftReport] = useState(false);
+  const [zoneModal, setZoneModal] = useState<{
+    mode: "add" | "edit" | "delete";
+    zone: MineZone | null;
+  } | null>(null);
   const ux = EASY_UX[lang];
   const perms = ROLE_PERMISSIONS[role];
+  const activeZones = zones.filter((z) => z.isActive !== false);
+  const canManageZones = role === "MINE_OWNER" && Boolean(onSaveZone);
   const totalExtractedToday = extractionLogs.reduce((acc, log) => acc + log.rawTonnageMt, 0);
   const totalFuelToday = extractionLogs.reduce((acc, log) => acc + log.fuelUsedL, 0);
   const fuelPerMt = totalExtractedToday > 0 ? totalFuelToday / totalExtractedToday : 0;
@@ -481,7 +495,7 @@ export function ExecutiveDashboard({
           <KpiCard
             title={t.kpi.extractedToday}
             value={`${formatNumber(totalExtractedToday, 1)} ${t.common.mt}`}
-            sub={`${zones.length} ${t.kpi.activeZones}`}
+            sub={`${activeZones.length} ${t.kpi.activeZones}`}
             icon={<Mountain className="h-4 w-4" />}
             accent
           />
@@ -511,22 +525,62 @@ export function ExecutiveDashboard({
       {/* Active Mine Zones — Always easy to scan */}
       <div className="surface p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="section-heading">{t.kpi.activeZones}</h3>
-          <span className="text-xs mono tnum" style={{ color: "var(--text-muted)" }}>
-            {zones.length}
-          </span>
+          <div className="flex items-center gap-2">
+            <h3 className="section-heading">{t.kpi.activeZones}</h3>
+            <span className="text-xs mono tnum" style={{ color: "var(--text-muted)" }}>
+              {activeZones.length}
+            </span>
+          </div>
+          {canManageZones && (
+            <button
+              type="button"
+              onClick={() => setZoneModal({ mode: "add", zone: null })}
+              className="btn py-1 px-2.5 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {lang === "fa" ? "افزودن ساحه" : lang === "ps" ? "ساحه زیاته کړئ" : "Add Zone"}
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {zones.map((zone) => {
+          {activeZones.map((zone) => {
             const pct = zone.dailyTargetMt > 0 ? Math.min(100, Math.round((zone.todayExtractedMt / zone.dailyTargetMt) * 100)) : 0;
             const zoneName = lang === "fa" ? zone.nameFa : lang === "ps" ? zone.namePs : zone.nameEn;
             return (
               <div key={zone.id} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium truncate">{zoneName}</span>
-                  <span className="mono text-[11px] shrink-0" style={{ color: "var(--text-secondary)" }}>
-                    {formatNumber(zone.todayExtractedMt, 1)} / {zone.dailyTargetMt} {t.common.mt}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                      {formatNumber(zone.todayExtractedMt, 1)} / {zone.dailyTargetMt} {t.common.mt}
+                    </span>
+                    {canManageZones && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setZoneModal({ mode: "edit", zone })}
+                          className="p-1 rounded hover:opacity-80 cursor-pointer"
+                          style={{ color: "var(--text-muted)" }}
+                          title={lang === "fa" ? "ویرایش ساحه" : lang === "ps" ? "ساحه سمه کړئ" : "Edit zone"}
+                          aria-label={`Edit ${zone.code}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {onDeleteZone && (
+                          <button
+                            type="button"
+                            onClick={() => setZoneModal({ mode: "delete", zone })}
+                            className="p-1 rounded hover:opacity-80 cursor-pointer"
+                            style={{ color: "var(--rose)" }}
+                            title={lang === "fa" ? "حذف ساحه" : lang === "ps" ? "ساحه حذف کړئ" : "Delete zone"}
+                            aria-label={`Delete ${zone.code}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div className="progress-bar">
                   <div className="progress-fill" style={{ width: `${pct}%`, background: pct >= 85 ? "var(--green)" : "var(--accent)" }} />
@@ -538,11 +592,22 @@ export function ExecutiveDashboard({
               </div>
             );
           })}
-          {zones.length === 0 ? (
+          {activeZones.length === 0 ? (
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>—</p>
           ) : null}
         </div>
       </div>
+
+      {zoneModal && onSaveZone && (
+        <ZoneFormModal
+          lang={lang}
+          zone={zoneModal.zone}
+          initialConfirmDelete={zoneModal.mode === "delete"}
+          onSave={onSaveZone}
+          onDelete={onDeleteZone}
+          onClose={() => setZoneModal(null)}
+        />
+      )}
 
       {/* Expandable Detailed Metrics & 7-Day Chart (Progressive Disclosure) */}
       {showDetailed && (

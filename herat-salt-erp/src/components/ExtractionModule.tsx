@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { DataTable } from "@/components/DataTable";
-import { ChevronDown, ChevronUp, Fuel, Mountain, Plus } from "lucide-react";
+import { ZoneFormModal } from "@/components/ZoneFormModal";
+import { ChevronDown, ChevronUp, Fuel, Mountain, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   ExtractionLog,
   ExtractionMethod,
@@ -33,6 +34,8 @@ interface ExtractionModuleProps {
     downtimeDeltaHrs: number,
     note: string
   ) => Promise<void>;
+  onSaveZone?: (zone: Partial<MineZone>) => Promise<void>;
+  onDeleteZone?: (code: string) => Promise<void>;
 }
 
 const FLEET_ASSETS = [
@@ -53,12 +56,19 @@ export function ExtractionModule({
   initialOpenForm = false,
   onCreateExtraction,
   onFleetMaintenance,
+  onSaveZone,
+  onDeleteZone,
 }: ExtractionModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
   const ux = EASY_UX[lang];
+  const canManageZones = role === "MINE_OWNER" && Boolean(onSaveZone);
   const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canCreateExtractionLog));
   const [showOptional, setShowOptional] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [zoneModal, setZoneModal] = useState<{
+    mode: "add" | "edit" | "delete";
+    zone: MineZone | null;
+  } | null>(null);
 
   const [zoneId, setZoneId] = useState(zones[0]?.id || "zone-ghr-01");
   const [shiftCode, setShiftCode] = useState<"SHIFT_A_DAY" | "SHIFT_B_NIGHT">(
@@ -135,16 +145,28 @@ export function ExtractionModule({
           <h2 className="page-title">{t.extraction.title}</h2>
           <p className="page-subtitle">{t.extraction.subtitle}</p>
         </div>
-        {perms.canCreateExtractionLog && (
-          <button
-            type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="btn btn-primary shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t.extraction.logExtractionBtn}
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {canManageZones && (
+            <button
+              type="button"
+              onClick={() => setZoneModal({ mode: "add", zone: null })}
+              className="btn text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {lang === "fa" ? "افزودن ساحه" : lang === "ps" ? "ساحه زیاته کړئ" : "Add Zone"}
+            </button>
+          )}
+          {perms.canCreateExtractionLog && (
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className="btn btn-primary shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t.extraction.logExtractionBtn}
+            </button>
+          )}
+        </div>
       </div>
 
       {errorMsg ? (
@@ -328,10 +350,45 @@ export function ExtractionModule({
           return (
             <div key={z.id} className="surface surface-lift p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="code-tag">{z.code}</span>
-                <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  {z.region} · {z.zoneType}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="code-tag">{z.code}</span>
+                  {z.isActive === false && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                      {lang === "fa" ? "غیرفعال" : lang === "ps" ? "غیرفعال" : "Inactive"}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {z.region} · {z.zoneType}
+                  </span>
+                  {canManageZones && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setZoneModal({ mode: "edit", zone: z })}
+                        className="p-1 rounded hover:opacity-80 cursor-pointer"
+                        style={{ color: "var(--text-muted)" }}
+                        title={lang === "fa" ? "ویرایش ساحه" : lang === "ps" ? "ساحه سمه کړئ" : "Edit zone"}
+                        aria-label={`Edit ${z.code}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      {onDeleteZone && (
+                        <button
+                          type="button"
+                          onClick={() => setZoneModal({ mode: "delete", zone: z })}
+                          className="p-1 rounded hover:opacity-80 cursor-pointer"
+                          style={{ color: "var(--rose)" }}
+                          title={lang === "fa" ? "حذف ساحه" : lang === "ps" ? "ساحه حذف کړئ" : "Delete zone"}
+                          aria-label={`Delete ${z.code}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
               <h3 className="text-sm font-semibold">{name}</h3>
               <div className="flex justify-between text-xs tnum" style={{ color: "var(--text-secondary)" }}>
@@ -363,6 +420,17 @@ export function ExtractionModule({
           );
         })}
       </div>
+
+      {zoneModal && onSaveZone && (
+        <ZoneFormModal
+          lang={lang}
+          zone={zoneModal.zone}
+          initialConfirmDelete={zoneModal.mode === "delete"}
+          onSave={onSaveZone}
+          onDelete={onDeleteZone}
+          onClose={() => setZoneModal(null)}
+        />
+      )}
 
       {/* Extraction Table */}
       <div className="surface overflow-hidden">
