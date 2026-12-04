@@ -1,5 +1,17 @@
 package af.heratsalt.erp.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +63,10 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
 
         if (state.isLoading) {
             Box(Modifier.fillMaxSize().background(c.bgMain), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = c.accent)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BrandMonogram(sizeDp = 52)
+                    CircularProgressIndicator(color = c.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+                }
             }
             return@HeratSaltErpTheme
         }
@@ -78,6 +98,17 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
         var ticketWizardTrigger by remember { mutableIntStateOf(0) }
         var extractionWizardTrigger by remember { mutableIntStateOf(0) }
 
+        // Native Android system back handling for overlay scanner, detail modules, and non-home tabs
+        BackHandler(enabled = showQrScanner) {
+            showQrScanner = false
+        }
+        BackHandler(enabled = !showQrScanner && detailModule != null) {
+            detailModule = null
+        }
+        BackHandler(enabled = !showQrScanner && detailModule == null && activeTab != RootTab.DASHBOARD) {
+            activeTab = RootTab.DASHBOARD
+        }
+
         if (showQrScanner) {
             QrWaybillScannerScreen(
                 state = state,
@@ -88,6 +119,7 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
         }
 
         val s = Localization.strings(state.lang)
+        val roleSubtitle = state.session?.let { Localization.roleLabel(it.role, state.lang) }
 
         Scaffold(
             containerColor = c.bgMain,
@@ -95,9 +127,13 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                 SnackbarHost(hostState = snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = c.bgElevated,
                         contentColor = c.textPrimary,
                         actionColor = c.accent,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .border(1.dp, c.borderHover, RoundedCornerShape(12.dp)),
                     )
                 }
             },
@@ -111,6 +147,7 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                             RootTab.FINANCE -> s.navFinance
                             RootTab.MORE -> s.navMore
                         },
+                        subtitle = if (activeTab == RootTab.DASHBOARD) roleSubtitle else null,
                         currency = state.currency,
                         isOffline = state.simulateOffline || state.session?.isOfflineSession == true,
                         pendingCount = state.pendingSyncCount,
@@ -146,139 +183,146 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
                     .padding(innerPadding)
                     .let { if (detailModule != null) it.statusBarsPadding().navigationBarsPadding() else it },
             ) {
-                val activeDetail = detailModule
-                if (activeDetail != null) {
-                    when (activeDetail) {
-                        ErpModule.PROCESSING -> ProcessingWarehousesScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onRecordBatch = viewModel::recordProcessingBatch,
-                            onRecordTransfer = viewModel::recordInventoryTransfer,
-                        )
-                        ErpModule.QC -> QcLabScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAddQcTest = viewModel::addQcTest,
-                        )
-                        ErpModule.STORES -> ConsumableStoresScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAdjustStock = viewModel::addConsumableOrAdjust,
-                            onAddItem = viewModel::addConsumableItem,
-                        )
-                        ErpModule.EXPORTS -> ExportShipmentsScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAddShipment = viewModel::addExportShipment,
-                            onAdvanceStatus = viewModel::advanceExportStatus,
-                        )
-                        ErpModule.CUSTOMERS -> CustomersContractsScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAddCustomer = viewModel::addCustomer,
-                            onAddContract = viewModel::addContract,
-                        )
-                        ErpModule.ACCOUNTING -> AccountingGlScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onPostJournal = viewModel::postJournalEntry,
-                        )
-                        ErpModule.EXPENSES -> MineExpensesScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAddExpense = viewModel::addMineExpense,
-                        )
-                        ErpModule.SUPPLIERS -> SupplierBillsScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onAddBill = viewModel::addSupplierBill,
-                            onPayBill = viewModel::paySupplierBill,
-                        )
-                        ErpModule.OBLIGATIONS -> GovernmentObligationsScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onPayObligation = viewModel::payGovernmentObligation,
-                        )
-                        ErpModule.HR_HSE -> HrHseScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onLogAttendance = viewModel::logAttendance,
-                            onLogHseIncident = viewModel::logHseIncident,
-                            onPaySalary = viewModel::payEmployeeSalary,
-                        )
-                        ErpModule.REPORTS -> ReportsExportScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                        )
-                        ErpModule.AUDIT -> AuditTrailScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                        )
-                        ErpModule.SETTINGS -> SettingsScreen(
-                            state = state,
-                            onBack = { detailModule = null },
-                            onLanguageChange = viewModel::setLanguage,
-                            onDarkThemeChange = viewModel::setDarkTheme,
-                            onCurrencyChange = viewModel::setCurrency,
-                            onUpdateFxRate = viewModel::updateFxRate,
-                            onUpdateServerUrl = viewModel::updateServerUrl,
-                            onSavePin = viewModel::saveQuickPin,
-                            onClearPin = viewModel::clearQuickPin,
-                            onToggleBiometric = viewModel::setBiometricEnabled,
-                            onToggleOffline = viewModel::setSimulateOffline,
-                            onUpdateCompany = viewModel::updateAppSettings,
-                            onLockNow = {
-                                detailModule = null
-                                viewModel.lockNow()
-                            },
-                            onSignOut = {
-                                detailModule = null
-                                viewModel.signOut()
-                            },
-                        )
-                        else -> detailModule = null
-                    }
-                } else {
-                    when (activeTab) {
-                        RootTab.DASHBOARD -> DashboardScreen(
-                            state = state,
-                            onQuickNewTicket = {
-                                activeTab = RootTab.WEIGHBRIDGE
-                                ticketWizardTrigger += 1
-                            },
-                            onQuickLogExtraction = {
-                                activeTab = RootTab.EXTRACTION
-                                extractionWizardTrigger += 1
-                            },
-                            onQuickScanQr = { showQrScanner = true },
-                            onSyncNow = viewModel::syncNow,
-                            onOpenZones = { activeTab = RootTab.EXTRACTION },
-                        )
-                        RootTab.WEIGHBRIDGE -> WeighbridgeScreen(
-                            state = state,
-                            openWizardTrigger = ticketWizardTrigger,
-                            onIssueTicket = viewModel::issueWeighbridgeTicket,
-                            onRequestVoid = viewModel::requestVoidTicket,
-                            onApproveVoid = viewModel::approveVoidTicket,
-                            onOpenQrScanner = { showQrScanner = true },
-                        )
-                        RootTab.EXTRACTION -> ExtractionScreen(
-                            state = state,
-                            openWizardTrigger = extractionWizardTrigger,
-                            onLogExtraction = viewModel::logExtraction,
-                            onUpdateFleet = viewModel::updateFleetAsset,
-                        )
-                        RootTab.FINANCE -> FinanceSalesScreen(
-                            state = state,
-                            onCreateSaleInvoice = viewModel::createQuickSaleInvoice,
-                            onSettleInvoice = viewModel::settleInvoice,
-                            onPostSettlement = viewModel::postFinancialSettlement,
-                            onAdvanceRoyalty = viewModel::advanceRoyaltyStatus,
-                        )
-                        RootTab.MORE -> MoreHubScreen(
-                            state = state,
-                            onOpenModule = { mod -> detailModule = mod },
-                        )
+                AnimatedContent(
+                    targetState = detailModule to activeTab,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(130))
+                    },
+                    label = "rootNavContent",
+                ) { (activeDetail, currentTab) ->
+                    if (activeDetail != null) {
+                        when (activeDetail) {
+                            ErpModule.PROCESSING -> ProcessingWarehousesScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onRecordBatch = viewModel::recordProcessingBatch,
+                                onRecordTransfer = viewModel::recordInventoryTransfer,
+                            )
+                            ErpModule.QC -> QcLabScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAddQcTest = viewModel::addQcTest,
+                            )
+                            ErpModule.STORES -> ConsumableStoresScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAdjustStock = viewModel::addConsumableOrAdjust,
+                                onAddItem = viewModel::addConsumableItem,
+                            )
+                            ErpModule.EXPORTS -> ExportShipmentsScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAddShipment = viewModel::addExportShipment,
+                                onAdvanceStatus = viewModel::advanceExportStatus,
+                            )
+                            ErpModule.CUSTOMERS -> CustomersContractsScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAddCustomer = viewModel::addCustomer,
+                                onAddContract = viewModel::addContract,
+                            )
+                            ErpModule.ACCOUNTING -> AccountingGlScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onPostJournal = viewModel::postJournalEntry,
+                            )
+                            ErpModule.EXPENSES -> MineExpensesScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAddExpense = viewModel::addMineExpense,
+                            )
+                            ErpModule.SUPPLIERS -> SupplierBillsScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onAddBill = viewModel::addSupplierBill,
+                                onPayBill = viewModel::paySupplierBill,
+                            )
+                            ErpModule.OBLIGATIONS -> GovernmentObligationsScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onPayObligation = viewModel::payGovernmentObligation,
+                            )
+                            ErpModule.HR_HSE -> HrHseScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onLogAttendance = viewModel::logAttendance,
+                                onLogHseIncident = viewModel::logHseIncident,
+                                onPaySalary = viewModel::payEmployeeSalary,
+                            )
+                            ErpModule.REPORTS -> ReportsExportScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                            )
+                            ErpModule.AUDIT -> AuditTrailScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                            )
+                            ErpModule.SETTINGS -> SettingsScreen(
+                                state = state,
+                                onBack = { detailModule = null },
+                                onLanguageChange = viewModel::setLanguage,
+                                onDarkThemeChange = viewModel::setDarkTheme,
+                                onCurrencyChange = viewModel::setCurrency,
+                                onUpdateFxRate = viewModel::updateFxRate,
+                                onUpdateServerUrl = viewModel::updateServerUrl,
+                                onSavePin = viewModel::saveQuickPin,
+                                onClearPin = viewModel::clearQuickPin,
+                                onToggleBiometric = viewModel::setBiometricEnabled,
+                                onToggleOffline = viewModel::setSimulateOffline,
+                                onUpdateCompany = viewModel::updateAppSettings,
+                                onLockNow = {
+                                    detailModule = null
+                                    viewModel.lockNow()
+                                },
+                                onSignOut = {
+                                    detailModule = null
+                                    viewModel.signOut()
+                                },
+                            )
+                            else -> detailModule = null
+                        }
+                    } else {
+                        when (currentTab) {
+                            RootTab.DASHBOARD -> DashboardScreen(
+                                state = state,
+                                onQuickNewTicket = {
+                                    activeTab = RootTab.WEIGHBRIDGE
+                                    ticketWizardTrigger += 1
+                                },
+                                onQuickLogExtraction = {
+                                    activeTab = RootTab.EXTRACTION
+                                    extractionWizardTrigger += 1
+                                },
+                                onQuickScanQr = { showQrScanner = true },
+                                onSyncNow = viewModel::syncNow,
+                                onOpenZones = { activeTab = RootTab.EXTRACTION },
+                            )
+                            RootTab.WEIGHBRIDGE -> WeighbridgeScreen(
+                                state = state,
+                                openWizardTrigger = ticketWizardTrigger,
+                                onIssueTicket = viewModel::issueWeighbridgeTicket,
+                                onRequestVoid = viewModel::requestVoidTicket,
+                                onApproveVoid = viewModel::approveVoidTicket,
+                                onOpenQrScanner = { showQrScanner = true },
+                            )
+                            RootTab.EXTRACTION -> ExtractionScreen(
+                                state = state,
+                                openWizardTrigger = extractionWizardTrigger,
+                                onLogExtraction = viewModel::logExtraction,
+                                onUpdateFleet = viewModel::updateFleetAsset,
+                            )
+                            RootTab.FINANCE -> FinanceSalesScreen(
+                                state = state,
+                                onCreateSaleInvoice = viewModel::createQuickSaleInvoice,
+                                onSettleInvoice = viewModel::settleInvoice,
+                                onPostSettlement = viewModel::postFinancialSettlement,
+                                onAdvanceRoyalty = viewModel::advanceRoyaltyStatus,
+                            )
+                            RootTab.MORE -> MoreHubScreen(
+                                state = state,
+                                onOpenModule = { mod -> detailModule = mod },
+                            )
+                        }
                     }
                 }
             }
@@ -289,6 +333,7 @@ fun ErpAppRoot(viewModel: ErpViewModel) {
 @Composable
 private fun CompactMineTopBar(
     title: String,
+    subtitle: String?,
     currency: CurrencyCode,
     isOffline: Boolean,
     pendingCount: Int,
@@ -299,6 +344,15 @@ private fun CompactMineTopBar(
     onLockClick: () -> Unit,
 ) {
     val c = LocalMineColors.current
+    val haptic = LocalHapticFeedback.current
+    val infiniteTransition = rememberInfiniteTransition(label = "syncSpin")
+    val spinAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "syncAngle",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -308,43 +362,64 @@ private fun CompactMineTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(58.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                BrandMonogram(sizeDp = 30)
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = c.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                BrandMonogram(sizeDp = 32)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 // Currency Switcher (AFN / USD)
                 Box(
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(c.bgElevated)
-                        .border(1.dp, c.borderHair, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onToggleCurrency)
+                        .border(1.dp, c.borderHair, RoundedCornerShape(9.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleCurrency()
+                        }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(currency.code, style = MonoMetaStyle, color = c.accent)
+                    Text("${currency.code} ${currency.symbol}", style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
                 }
 
                 // Sync / Offline Indicator Button
+                val syncToneBg = if (isOffline || pendingCount > 0) c.warningSubtle else c.positiveSubtle
+                val syncToneFg = if (isOffline || pendingCount > 0) c.warning else c.positive
                 Row(
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isOffline || pendingCount > 0) c.warningSubtle else c.positiveSubtle)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(syncToneBg)
+                        .border(1.dp, syncToneFg.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
                         .clickable(onClick = onSyncClick)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -353,17 +428,27 @@ private fun CompactMineTopBar(
                     Icon(
                         imageVector = if (isSyncing) Icons.Rounded.Sync else if (isOffline) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
                         contentDescription = "Sync",
-                        tint = if (isOffline || pendingCount > 0) c.warning else c.positive,
-                        modifier = Modifier.size(16.dp),
+                        tint = syncToneFg,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(if (isSyncing) spinAngle else 0f),
                     )
                     if (pendingCount > 0) {
-                        Text("$pendingCount", style = MonoMetaStyle, color = c.warning)
+                        Text("$pendingCount", style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = syncToneFg)
                     }
                 }
 
                 if (canLock) {
-                    IconButton(onClick = onLockClick, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Lock, contentDescription = "Lock", tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(c.bgElevated)
+                            .border(1.dp, c.borderHair, RoundedCornerShape(9.dp))
+                            .clickable(onClick = onLockClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = "Lock", tint = c.textSecondary, modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -379,6 +464,7 @@ private fun MineBottomNavBar(
     labels: Map<RootTab, String>,
 ) {
     val c = LocalMineColors.current
+    val haptic = LocalHapticFeedback.current
     val items: List<Pair<RootTab, ImageVector>> = listOf(
         RootTab.DASHBOARD to Icons.Rounded.SpaceDashboard,
         RootTab.WEIGHBRIDGE to Icons.Rounded.Scale,
@@ -397,33 +483,64 @@ private fun MineBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
-                .padding(horizontal = 4.dp),
+                .height(66.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { (tab, icon) ->
                 val selected = tab == activeTab
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) c.accentSubtle else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "navPillBg",
+                )
+                val contentTint by animateColorAsState(
+                    targetValue = if (selected) c.accent else c.textMuted,
+                    animationSpec = tween(180),
+                    label = "navTint",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) c.accent else c.textSecondary,
+                    animationSpec = tween(180),
+                    label = "navLabel",
+                )
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(tab) }
-                        .padding(vertical = 6.dp),
+                        .clickable {
+                            if (!selected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(tab)
+                            }
+                        }
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = labels[tab],
-                        tint = if (selected) c.accent else c.textMuted,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = labels[tab],
+                            tint = contentTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = labels[tab] ?: "",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) c.accent else c.textSecondary,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = labelColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import af.heratsalt.erp.i18n.Localization
@@ -34,6 +35,9 @@ fun ProcessingWarehousesScreen(
     var showBatchSheet by remember { mutableStateOf(false) }
     var showTransferSheet by remember { mutableStateOf(false) }
 
+    val totalStockMt = state.erp.warehouseStock.sumOf { it.quantityMt }
+    val totalCapacityMt = state.erp.warehouses.sumOf { it.capacityMt }.coerceAtLeast(1.0)
+
     Column(modifier = Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modProcessing,
@@ -51,6 +55,16 @@ fun ProcessingWarehousesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Total stock" to Localization.formatMt(totalStockMt),
+                        "Capacity" to "${((totalStockMt / totalCapacityMt) * 100).toInt()}%",
+                        "Batches" to "${state.erp.processingBatches.size}",
+                    ),
+                )
+            }
+
+            item {
                 MineSegmentedTabs(
                     items = listOf("STOCK" to "Stock", "BATCHES" to "Batches", "TRANSFERS" to "Transfers"),
                     selected = tab,
@@ -60,56 +74,80 @@ fun ProcessingWarehousesScreen(
 
             when (tab) {
                 "STOCK" -> {
-                    items(state.erp.warehouses, key = { it.id }) { wh ->
-                        val itemsHere = state.erp.warehouseStock.filter { it.warehouseCode == wh.code }
-                        val totalHere = itemsHere.sumOf { it.quantityMt }
-                        MineCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(wh.code, style = MonoDataStyle, color = c.accent)
-                                Text("${Localization.formatMt(totalHere)} / ${wh.capacityMt.toInt()} MT", style = MonoMetaStyle, color = c.textSecondary)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(wh.localizedName(state.lang), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                            Spacer(Modifier.height(8.dp))
-                            MineProgressBar(progress = (totalHere / wh.capacityMt.coerceAtLeast(1.0)).toFloat())
-                            Spacer(Modifier.height(10.dp))
-                            itemsHere.forEach { st ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(Localization.saltGradeLabel(st.saltGrade, state.lang), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                                    Text(Localization.formatMt(st.quantityMt), style = MonoDataStyle, color = c.textPrimary)
+                    if (state.erp.warehouses.isEmpty()) {
+                        item {
+                            MineEmptyState("No warehouses configured", "Sync with the mine server to load depot stock.", icon = Icons.Rounded.Warehouse)
+                        }
+                    } else {
+                        items(state.erp.warehouses, key = { it.id }) { wh ->
+                            val itemsHere = state.erp.warehouseStock.filter { it.warehouseCode == wh.code }
+                            val totalHere = itemsHere.sumOf { it.quantityMt }
+                            val ratio = (totalHere / wh.capacityMt.coerceAtLeast(1.0)).toFloat()
+                            MineCard {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(wh.code)
+                                    Text(
+                                        "${Localization.formatMt(totalHere)} / ${wh.capacityMt.toInt()} MT (${(ratio * 100).toInt()}%)",
+                                        style = MonoMetaStyle,
+                                        color = c.textSecondary,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(wh.localizedName(state.lang), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                                Spacer(Modifier.height(8.dp))
+                                MineProgressBar(progress = ratio, color = if (ratio > 0.85f) c.warning else c.accent)
+                                Spacer(Modifier.height(10.dp))
+                                itemsHere.forEach { st ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(Localization.saltGradeLabel(st.saltGrade, state.lang), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                        Text(Localization.formatMt(st.quantityMt), style = MonoDataStyle, color = c.textPrimary)
+                                    }
                                 }
                             }
                         }
                     }
                 }
                 "BATCHES" -> {
-                    items(state.erp.processingBatches, key = { it.id }) { b ->
-                        MineCard(contentPadding = PaddingValues(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(b.batchCode, style = MonoDataStyle, color = c.accent)
-                                Text(b.warehouseCode, style = MonoMetaStyle, color = c.textSecondary)
+                    if (state.erp.processingBatches.isEmpty()) {
+                        item {
+                            MineEmptyState("No processing batches", "Tap + to record washing, iodization, and bagging output.", icon = Icons.Rounded.Factory)
+                        }
+                    } else {
+                        items(state.erp.processingBatches, key = { it.id }) { b ->
+                            val yieldPct = if (b.intakeTonnageMt > 0) ((b.outputTonnageMt / b.intakeTonnageMt) * 100).toInt() else 0
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(b.batchCode)
+                                    MineStatusBadge("$yieldPct% yield · ${b.warehouseCode}", StatusTone.POSITIVE)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(Localization.saltGradeLabel(b.saltGrade, state.lang), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                Text(
+                                    "In: ${b.intakeTonnageMt} MT -> Out: ${b.outputTonnageMt} MT (Shrink ${String.format("%.1f", b.shrinkageMt)} MT)",
+                                    style = MonoMetaStyle,
+                                    color = c.textSecondary,
+                                )
+                                Text("Iodine: ${b.iodinePpm} ppm · Moisture: ${b.moistureAfterPct}%", style = MonoMetaStyle, color = c.textMuted)
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(Localization.saltGradeLabel(b.saltGrade, state.lang), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Text(
-                                "In: ${b.intakeTonnageMt} MT -> Out: ${b.outputTonnageMt} MT (Shrink ${String.format("%.1f", b.shrinkageMt)} MT)",
-                                style = MonoMetaStyle,
-                                color = c.textSecondary,
-                            )
-                            Text("Iodine: ${b.iodinePpm} ppm · Moisture: ${b.moistureAfterPct}%", style = MonoMetaStyle, color = c.textMuted)
                         }
                     }
                 }
                 "TRANSFERS" -> {
-                    items(state.erp.inventoryTransfers, key = { it.id }) { trf ->
-                        MineCard(contentPadding = PaddingValues(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(trf.transferCode, style = MonoDataStyle, color = c.accent)
-                                Text(Localization.formatMt(trf.quantityMt), style = MonoDataStyle, color = c.positive)
+                    if (state.erp.inventoryTransfers.isEmpty()) {
+                        item {
+                            MineEmptyState("No stock transfers", "Tap + to move refined salt between depots.", icon = Icons.Rounded.SwapHoriz)
+                        }
+                    } else {
+                        items(state.erp.inventoryTransfers, key = { it.id }) { trf ->
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(trf.transferCode)
+                                    Text(Localization.formatMt(trf.quantityMt), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.positive)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text("${trf.fromWarehouseCode} -> ${trf.toWarehouseCode ?: "Adjustment"}", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                Text("${Localization.saltGradeLabel(trf.saltGrade, state.lang)} · ${trf.reason}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text("${trf.fromWarehouseCode} -> ${trf.toWarehouseCode ?: "Adjustment"}", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Text("${Localization.saltGradeLabel(trf.saltGrade, state.lang)} · ${trf.reason}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                     }
                 }
@@ -125,11 +163,20 @@ fun ProcessingWarehousesScreen(
             var moisture by remember { mutableStateOf("0.45") }
             var grade by remember { mutableStateOf(SaltGrade.REFINED_IODIZED_25KG) }
             var wh by remember { mutableStateOf(state.erp.warehouses.first()) }
+            val inVal = intake.toDoubleOrNull() ?: 0.0
+            val outVal = output.toDoubleOrNull() ?: 0.0
+            val shrinkVal = (inVal - outVal).coerceAtLeast(0.0)
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Record processing batch", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MineTextField(intake, { intake = it }, "Raw intake (MT)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                    MineTextField(output, { output = it }, "Refined output (MT)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                    MineTextField(output, { output = it }, "Refined output (MT)", keyboardType = KeyboardType.Decimal, isError = outVal > inVal, modifier = Modifier.weight(1f))
+                }
+                if (inVal > 0 && outVal <= inVal) {
+                    MineAlertBanner(
+                        message = "Estimated yield: ${((outVal / inVal) * 100).toInt()}% · Wash shrinkage: ${String.format("%.1f", shrinkVal)} MT",
+                        tone = StatusTone.SKY,
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MineTextField(iodine, { iodine = it }, "Iodine (ppm)", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
@@ -139,15 +186,9 @@ fun ProcessingWarehousesScreen(
                 MineFilterRow(state.erp.warehouses.map { it to it.code }, wh) { wh = it }
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = inVal > 0 && outVal > 0 && outVal <= inVal,
                     onClick = {
-                        onRecordBatch(
-                            intake.toDoubleOrNull() ?: 0.0,
-                            output.toDoubleOrNull() ?: 0.0,
-                            grade,
-                            iodine.toDoubleOrNull() ?: 35.0,
-                            moisture.toDoubleOrNull() ?: 0.5,
-                            wh,
-                        )
+                        onRecordBatch(inVal, outVal, grade, iodine.toDoubleOrNull() ?: 35.0, moisture.toDoubleOrNull() ?: 0.5, wh)
                         showBatchSheet = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -163,17 +204,22 @@ fun ProcessingWarehousesScreen(
             var grade by remember { mutableStateOf(SaltGrade.REFINED_IODIZED_25KG) }
             var qty by remember { mutableStateOf("50") }
             var reason by remember { mutableStateOf("Border staging transfer") }
+            val qtyVal = qty.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Transfer warehouse stock", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineFilterRow(state.erp.warehouses.map { it.code to "From: ${it.code}" }, fromWh) { fromWh = it }
                 MineFilterRow(state.erp.warehouses.map { it.code to "To: ${it.code}" }, toWh) { toWh = it }
+                if (fromWh == toWh) {
+                    MineAlertBanner("Source and destination warehouses must be different.", StatusTone.WARNING)
+                }
                 MineFilterRow(SaltGrade.entries.map { it to Localization.saltGradeLabel(it, state.lang) }, grade) { grade = it }
                 MineTextField(qty, { qty = it }, "Quantity (MT)", keyboardType = KeyboardType.Decimal)
                 MineTextField(reason, { reason = it }, "Reason")
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = fromWh != toWh && qtyVal > 0,
                     onClick = {
-                        onRecordTransfer(fromWh, toWh, grade, qty.toDoubleOrNull() ?: 0.0, reason)
+                        onRecordTransfer(fromWh, toWh, grade, qtyVal, reason)
                         showTransferSheet = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -194,6 +240,8 @@ fun QcLabScreen(
     val s = Localization.strings(state.lang)
     var showAdd by remember { mutableStateOf(false) }
 
+    val passedCount = state.erp.qcLabTests.count { it.status == "PASSED" }
+
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modQc,
@@ -203,15 +251,34 @@ fun QcLabScreen(
             onAction = if (state.permissions.canManageProcessing) ({ showAdd = true }) else null,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.qcLabTests, key = { it.testCode }) { t ->
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${t.testCode} · ${t.batchCode}", style = MonoDataStyle, color = c.accent)
-                        MineStatusBadge(t.status, if (t.status == "PASSED") StatusTone.POSITIVE else StatusTone.NEGATIVE)
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Lab tests" to "${state.erp.qcLabTests.size}",
+                        "Passed" to "$passedCount",
+                        "Pass rate" to "${if (state.erp.qcLabTests.isEmpty()) 0 else (passedCount * 100 / state.erp.qcLabTests.size)}%",
+                    ),
+                )
+            }
+            if (state.erp.qcLabTests.isEmpty()) {
+                item {
+                    MineEmptyState("No lab tests recorded", "Tap + to log NaCl purity, iodine ppm, and moisture tests.", icon = Icons.Rounded.Science)
+                }
+            } else {
+                items(state.erp.qcLabTests, key = { it.testCode }) { t ->
+                    MineCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                MineCodeTag(t.testCode)
+                                Text(t.batchCode, style = MonoMetaStyle, color = c.textSecondary)
+                            }
+                            MineStatusBadge(t.status, if (t.status == "PASSED") StatusTone.POSITIVE else StatusTone.NEGATIVE)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("NaCl: ${t.naClPurityPct}% · Iodine: ${t.iodinePpm} ppm · Moisture: ${t.moisturePct}%", style = MonoMetaStyle, color = c.textPrimary)
+                        Spacer(Modifier.height(3.dp))
+                        Text("Insoluble: ${t.insolublePct}% · By ${t.testedBy}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text("NaCl: ${t.naClPurityPct}% · Iodine: ${t.iodinePpm} ppm · Moisture: ${t.moisturePct}%", style = MonoMetaStyle, color = c.textPrimary)
-                    Text("Insoluble: ${t.insolublePct}% · By ${t.testedBy}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 }
             }
         }
@@ -225,6 +292,10 @@ fun QcLabScreen(
             var iodine by remember { mutableStateOf("37.5") }
             var insoluble by remember { mutableStateOf("0.15") }
             var grade by remember { mutableStateOf(SaltGrade.REFINED_IODIZED_25KG) }
+            val purityVal = purity.toDoubleOrNull() ?: 0.0
+            val iodineVal = iodine.toDoubleOrNull() ?: 0.0
+            val moistVal = moisture.toDoubleOrNull() ?: 0.0
+            val passesSpec = purityVal >= 98.0 && moistVal <= 1.5 && iodineVal in 15.0..60.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Log QC lab test", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineTextField(batch, { batch = it }, "Batch code")
@@ -236,16 +307,15 @@ fun QcLabScreen(
                     MineTextField(moisture, { moisture = it }, "Moisture %", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                     MineTextField(insoluble, { insoluble = it }, "Insoluble %", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
                 }
+                MineAlertBanner(
+                    message = if (passesSpec) "Meets food-grade iodized salt specification (NaCl >= 98%, Iodine 15-60 ppm)." else "Spec alert: Outside standard food-grade purity/iodine/moisture limits.",
+                    tone = if (passesSpec) StatusTone.POSITIVE else StatusTone.WARNING,
+                )
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = batch.isNotBlank() && purityVal > 0,
                     onClick = {
-                        onAddQcTest(
-                            batch, grade,
-                            purity.toDoubleOrNull() ?: 99.0,
-                            moisture.toDoubleOrNull() ?: 0.5,
-                            iodine.toDoubleOrNull() ?: 35.0,
-                            insoluble.toDoubleOrNull() ?: 0.2,
-                        )
+                        onAddQcTest(batch, grade, purityVal, moistVal, iodineVal, insoluble.toDoubleOrNull() ?: 0.2)
                         showAdd = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -266,6 +336,10 @@ fun ConsumableStoresScreen(
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
     var showAdd by remember { mutableStateOf(false) }
+    var filterMode by remember { mutableStateOf("ALL") }
+
+    val lowCount = state.erp.consumables.count { it.stockQty <= it.reorderLevel }
+    val displayed = state.erp.consumables.filter { filterMode == "ALL" || it.stockQty <= it.reorderLevel }
 
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
@@ -276,23 +350,45 @@ fun ConsumableStoresScreen(
             onAction = if (state.permissions.canManageInventory) ({ showAdd = true }) else null,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.consumables, key = { it.skuCode }) { item ->
-                val low = item.stockQty <= item.reorderLevel
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.skuCode, style = MonoDataStyle, color = c.accent)
-                        MineStatusBadge(if (low) "Reorder" else "In Stock", if (low) StatusTone.WARNING else StatusTone.POSITIVE)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(item.itemName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text("${item.category} · Reorder <= ${item.reorderLevel.toInt()} ${item.unit}", style = MonoMetaStyle, color = c.textMuted)
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${item.stockQty.toInt()} ${item.unit}", style = MonoDataStyle, color = c.textPrimary)
-                        if (state.permissions.canManageInventory) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MineSecondaryButton("-10", onClick = { onAdjustStock(item.skuCode, -10.0) })
-                                MinePrimaryButton("+50", onClick = { onAdjustStock(item.skuCode, 50.0) })
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Total SKUs" to "${state.erp.consumables.size}",
+                        "Reorder alerts" to "$lowCount",
+                        "Healthy" to "${state.erp.consumables.size - lowCount}",
+                    ),
+                )
+            }
+            item {
+                MineSegmentedTabs(
+                    items = listOf("ALL" to "All SKUs (${state.erp.consumables.size})", "LOW" to "Low stock ($lowCount)"),
+                    selected = filterMode,
+                    onSelect = { filterMode = it },
+                )
+            }
+            if (displayed.isEmpty()) {
+                item {
+                    MineEmptyState("No store consumables match", "All inventory items are above reorder thresholds.", icon = Icons.Rounded.Inventory2)
+                }
+            } else {
+                items(displayed, key = { it.skuCode }) { item ->
+                    val low = item.stockQty <= item.reorderLevel
+                    MineCard(contentPadding = PaddingValues(14.dp), accentBorder = low) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            MineCodeTag(item.skuCode)
+                            MineStatusBadge(if (low) "Reorder" else "In Stock", if (low) StatusTone.WARNING else StatusTone.POSITIVE)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(item.itemName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("${item.category} · Reorder <= ${item.reorderLevel.toInt()} ${item.unit}", style = MonoMetaStyle, color = c.textMuted)
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${item.stockQty.toInt()} ${item.unit}", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = if (low) c.warning else c.textPrimary)
+                            if (state.permissions.canManageInventory) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MineSecondaryButton("-10", onClick = { onAdjustStock(item.skuCode, -10.0) })
+                                    MinePrimaryButton("+50", onClick = { onAdjustStock(item.skuCode, 50.0) })
+                                }
                             }
                         }
                     }
@@ -323,6 +419,7 @@ fun ConsumableStoresScreen(
                 MineTextField(cost, { cost = it }, "Unit cost (AFN)", keyboardType = KeyboardType.Decimal)
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = name.isNotBlank(),
                     onClick = {
                         onAddItem(name, cat, unit, qty.toDoubleOrNull() ?: 0.0, reorder.toDoubleOrNull() ?: 0.0, cost.toDoubleOrNull() ?: 0.0)
                         showAdd = false
@@ -346,6 +443,9 @@ fun ExportShipmentsScreen(
     val s = Localization.strings(state.lang)
     var showAdd by remember { mutableStateOf(false) }
 
+    val totalExportMt = state.erp.exportShipments.sumOf { it.tonnageMt }
+    val clearedCount = state.erp.exportShipments.count { it.status == "BORDER_CLEARED" || it.status == "DELIVERED" }
+
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modExports,
@@ -355,25 +455,40 @@ fun ExportShipmentsScreen(
             onAction = { showAdd = true },
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.exportShipments, key = { it.shipmentCode }) { exp ->
-                val tone = when (exp.status) {
-                    "DELIVERED" -> StatusTone.POSITIVE
-                    "BORDER_CLEARED" -> StatusTone.SKY
-                    else -> StatusTone.WARNING
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Shipments" to "${state.erp.exportShipments.size}",
+                        "Export MT" to Localization.formatMt(totalExportMt),
+                        "Cleared" to "$clearedCount",
+                    ),
+                )
+            }
+            if (state.erp.exportShipments.isEmpty()) {
+                item {
+                    MineEmptyState("No export shipments", "Tap + to register a cross-border customs declaration.", icon = Icons.Rounded.LocalShipping)
                 }
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(exp.shipmentCode, style = MonoDataStyle, color = c.accent)
-                        MineStatusBadge(exp.status.replace('_', ' '), tone)
+            } else {
+                items(state.erp.exportShipments, key = { it.shipmentCode }) { exp ->
+                    val tone = when (exp.status) {
+                        "DELIVERED" -> StatusTone.POSITIVE
+                        "BORDER_CLEARED" -> StatusTone.SKY
+                        else -> StatusTone.WARNING
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(exp.buyerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text("${exp.borderPost} · Customs ${exp.customsDeclNo}", style = MonoMetaStyle, color = c.textSecondary)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${exp.truckPlate} · ${Localization.formatMt(exp.tonnageMt)}", style = MonoDataStyle, color = c.textPrimary)
-                        if (exp.status != "DELIVERED") {
-                            MineSecondaryButton("Advance stage", onClick = { onAdvanceStatus(exp.shipmentCode) })
+                    MineCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            MineCodeTag(exp.shipmentCode)
+                            MineStatusBadge(exp.status.replace('_', ' '), tone)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(exp.buyerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("${exp.borderPost} · Customs ${exp.customsDeclNo}", style = MonoMetaStyle, color = c.textSecondary)
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${exp.truckPlate} · ${Localization.formatMt(exp.tonnageMt)}", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+                            if (exp.status != "DELIVERED") {
+                                MineSecondaryButton("Advance stage", onClick = { onAdvanceStatus(exp.shipmentCode) })
+                            }
                         }
                     }
                 }
@@ -389,6 +504,7 @@ fun ExportShipmentsScreen(
             var plate by remember { mutableStateOf("") }
             var mt by remember { mutableStateOf("25") }
             var freight by remember { mutableStateOf("24000") }
+            val mtVal = mt.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Log export shipment", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineSegmentedTabs(
@@ -405,8 +521,9 @@ fun ExportShipmentsScreen(
                 MineTextField(freight, { freight = it }, "Freight cost (AFN)", keyboardType = KeyboardType.Decimal)
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = buyer.isNotBlank() && plate.isNotBlank() && mtVal > 0,
                     onClick = {
-                        onAddShipment(decl, border, buyer, plate, mt.toDoubleOrNull() ?: 0.0, freight.toDoubleOrNull() ?: 0.0)
+                        onAddShipment(decl, border, buyer, plate, mtVal, freight.toDoubleOrNull() ?: 0.0)
                         showAdd = false
                     },
                     modifier = Modifier.fillMaxWidth(),

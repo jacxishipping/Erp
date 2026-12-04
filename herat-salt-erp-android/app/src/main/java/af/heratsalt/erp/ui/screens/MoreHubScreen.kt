@@ -1,14 +1,18 @@
 package af.heratsalt.erp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +65,9 @@ fun MoreHubScreen(
         HubTileItem(ErpModule.SETTINGS, s.modSettings, state.lang.code.uppercase(), Icons.Rounded.Settings),
     ).filter { Rbac.canAccessModule(role, it.module) && (query.isBlank() || it.title.contains(query, true)) }
 
+    val isOffline = state.simulateOffline || state.session?.isOfflineSession == true
+    val noMatches = opsItems.isEmpty() && financeItems.isEmpty() && adminItems.isEmpty()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -76,16 +83,33 @@ fun MoreHubScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BrandMonogram(sizeDp = 40)
-                        Column {
-                            Text(state.session?.fullName ?: "Field Operator", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Text(Localization.roleLabel(role, state.lang), style = MaterialTheme.typography.bodySmall, color = c.accent)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        BrandMonogram(sizeDp = 42)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                state.session?.fullName ?: "Field Operator",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                Localization.roleLabel(role, state.lang),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
+                    Spacer(Modifier.width(8.dp))
                     MineStatusBadge(
-                        if (state.simulateOffline || state.session?.isOfflineSession == true) s.offlineMode else s.online,
-                        if (state.simulateOffline || state.session?.isOfflineSession == true) StatusTone.WARNING else StatusTone.POSITIVE,
+                        if (isOffline) s.offlineMode else s.online,
+                        if (isOffline) StatusTone.WARNING else StatusTone.POSITIVE,
                     )
                 }
             }
@@ -95,14 +119,26 @@ fun MoreHubScreen(
             MineSearchBar(query = query, onQueryChange = { query = it }, placeholder = s.search)
         }
 
-        if (opsItems.isNotEmpty()) {
-            item { HubCategoryGrid(title = s.secOperations, tiles = opsItems, onOpenModule = onOpenModule) }
-        }
-        if (financeItems.isNotEmpty()) {
-            item { HubCategoryGrid(title = s.secFinanceGovernance, tiles = financeItems, onOpenModule = onOpenModule) }
-        }
-        if (adminItems.isNotEmpty()) {
-            item { HubCategoryGrid(title = s.secPeopleAdmin, tiles = adminItems, onOpenModule = onOpenModule) }
+        if (noMatches) {
+            item {
+                MineEmptyState(
+                    title = "No matching modules",
+                    subtitle = "Try searching for Processing, QC, Customers, Accounting, or Settings.",
+                    actionLabel = "Clear search",
+                    onAction = { query = "" },
+                    icon = Icons.Rounded.SearchOff,
+                )
+            }
+        } else {
+            if (opsItems.isNotEmpty()) {
+                item { HubCategoryGrid(title = s.secOperations, tiles = opsItems, onOpenModule = onOpenModule) }
+            }
+            if (financeItems.isNotEmpty()) {
+                item { HubCategoryGrid(title = s.secFinanceGovernance, tiles = financeItems, onOpenModule = onOpenModule) }
+            }
+            if (adminItems.isNotEmpty()) {
+                item { HubCategoryGrid(title = s.secPeopleAdmin, tiles = adminItems, onOpenModule = onOpenModule) }
+            }
         }
     }
 }
@@ -115,7 +151,7 @@ private fun HubCategoryGrid(
 ) {
     val c = LocalMineColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MineSectionHeader(title = title)
+        MineSectionHeader(title = title, trailingText = "${tiles.size}")
         tiles.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -127,8 +163,29 @@ private fun HubCategoryGrid(
                         contentPadding = PaddingValues(14.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(tile.icon, contentDescription = tile.title, tint = c.textSecondary, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(c.accentSubtle)
+                                    .border(1.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(tile.icon, contentDescription = tile.title, tint = c.accent, modifier = Modifier.size(19.dp))
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = c.textMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Text(
                             tile.title,
                             style = MaterialTheme.typography.titleSmall,

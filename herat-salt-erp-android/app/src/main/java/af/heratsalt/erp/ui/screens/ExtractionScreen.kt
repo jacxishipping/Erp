@@ -5,19 +5,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import af.heratsalt.erp.i18n.Localization
@@ -48,12 +48,26 @@ fun ExtractionScreen(
         }
     }
 
+    val totalTodayMt = state.erp.zones.sumOf { it.todayExtractedMt }
+    val totalTargetMt = state.erp.zones.sumOf { it.dailyTargetMt }.coerceAtLeast(1.0)
+    val operationalFleet = state.erp.fleetAssets.count { it.status == "OPERATIONAL" }
+
     Box(modifier = Modifier.fillMaxSize().background(c.bgMain)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Today extracted" to Localization.formatMt(totalTodayMt),
+                        "Daily target" to "${((totalTodayMt / totalTargetMt) * 100).toInt()}%",
+                        "Fleet ready" to "$operationalFleet / ${state.erp.fleetAssets.size}",
+                    ),
+                )
+            }
+
             item {
                 MineSegmentedTabs(
                     items = listOf(
@@ -68,94 +82,141 @@ fun ExtractionScreen(
 
             when (subTab) {
                 "ZONES" -> {
-                    items(state.erp.zones, key = { it.id }) { zone ->
-                        val ratio = (zone.todayExtractedMt / zone.dailyTargetMt.coerceAtLeast(1.0)).toFloat()
-                        MineCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(zone.code, style = MonoDataStyle, color = c.accent)
-                                MineStatusBadge(zone.region, StatusTone.SKY)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(zone.localizedName(state.lang), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                            Text("${zone.zoneType} · ${zone.gpsCoords}", style = MonoMetaStyle, color = c.textMuted)
-                            Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Today: ${Localization.formatMt(zone.todayExtractedMt)}", style = MonoDataStyle, color = c.textPrimary)
-                                Text("Target: ${Localization.formatMt(zone.dailyTargetMt)}", style = MonoMetaStyle, color = c.textSecondary)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            MineProgressBar(progress = ratio)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Est. reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
-                                style = MonoMetaStyle,
-                                color = c.textMuted,
+                    if (state.erp.zones.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No active mine zones",
+                                subtitle = "Sync with the mine office server to load Ghoryan & Kuhsan extraction pits.",
+                                icon = Icons.Rounded.Terrain,
                             )
+                        }
+                    } else {
+                        items(state.erp.zones, key = { it.id }) { zone ->
+                            val ratio = (zone.todayExtractedMt / zone.dailyTargetMt.coerceAtLeast(1.0)).toFloat()
+                            val pct = (ratio * 100).toInt()
+                            MineCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    MineCodeTag(zone.code)
+                                    MineStatusBadge(zone.region, StatusTone.SKY)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(zone.localizedName(state.lang), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                                Text("${zone.zoneType} · ${zone.gpsCoords}", style = MonoMetaStyle, color = c.textMuted)
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Today: ${Localization.formatMt(zone.todayExtractedMt)} ($pct%)", style = MonoDataStyle, color = c.textPrimary)
+                                    Text("Target: ${Localization.formatMt(zone.dailyTargetMt)}", style = MonoMetaStyle, color = c.textSecondary)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                MineProgressBar(progress = ratio, color = if (ratio >= 0.85f) c.positive else c.accent)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Est. reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
+                                    style = MonoMetaStyle,
+                                    color = c.textMuted,
+                                )
+                            }
                         }
                     }
                 }
                 "LOGS" -> {
-                    items(state.erp.extractionLogs, key = { it.id }) { log ->
-                        MineCard(contentPadding = PaddingValues(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${log.zoneCode} · ${log.shiftCode}", style = MonoDataStyle, color = c.accent)
-                                MineStatusBadge(
-                                    if (log.syncState == SyncState.SYNCED) "Synced" else "Offline",
-                                    if (log.syncState == SyncState.SYNCED) StatusTone.POSITIVE else StatusTone.WARNING,
+                    if (state.erp.extractionLogs.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No extraction shift logs yet",
+                                subtitle = "Record daily tonnage, fuel consumption, and moisture readings from active pits.",
+                                actionLabel = if (state.permissions.canCreateExtractionLog) s.logExtraction else null,
+                                onAction = { showWizard = true },
+                                icon = Icons.Rounded.Assignment,
+                            )
+                        }
+                    } else {
+                        items(state.erp.extractionLogs, key = { it.id }) { log ->
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        MineCodeTag(log.zoneCode)
+                                        Text(log.shiftCode.replace('_', ' '), style = MonoMetaStyle, color = c.textSecondary)
+                                    }
+                                    MineStatusBadge(
+                                        if (log.syncState == SyncState.SYNCED) "Synced" else "Offline",
+                                        if (log.syncState == SyncState.SYNCED) StatusTone.POSITIVE else StatusTone.WARNING,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "${Localization.formatMt(log.rawTonnageMt)} · ${log.method.name.replace('_', ' ')}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.textPrimary,
                                 )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "${Localization.formatMt(log.rawTonnageMt)} · ${log.method.name.replace('_', ' ')}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = c.textPrimary,
-                            )
-                            Text(
-                                "${log.crewLeadName} · ${log.equipmentCode} · Fuel ${log.fuelUsedL.toInt()}L · Moisture ${log.moisturePct}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.textSecondary,
-                            )
-                            if (!log.notes.isNullOrBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(log.notes, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "${log.crewLeadName} · ${log.equipmentCode} · Fuel ${log.fuelUsedL.toInt()}L · Moisture ${log.moisturePct}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary,
+                                )
+                                if (!log.notes.isNullOrBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(log.notes, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                                }
                             }
                         }
                     }
                 }
                 "FLEET" -> {
-                    items(state.erp.fleetAssets, key = { it.id }) { asset ->
-                        val tone = when (asset.status) {
-                            "OPERATIONAL" -> StatusTone.POSITIVE
-                            "SERVICE_DUE", "MAINTENANCE" -> StatusTone.WARNING
-                            else -> StatusTone.NEGATIVE
+                    if (state.erp.fleetAssets.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No fleet machinery registered",
+                                subtitle = "Excavators, loaders, and dump trucks will appear here after sync.",
+                                icon = Icons.Rounded.LocalShipping,
+                            )
                         }
-                        MineCard(
-                            onClick = { if (state.permissions.canCreateExtractionLog) editingFleet = asset },
-                            contentPadding = PaddingValues(14.dp),
-                        ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(asset.assetCode, style = MonoDataStyle, color = c.accent)
-                                MineStatusBadge(asset.status.replace('_', ' '), tone)
+                    } else {
+                        items(state.erp.fleetAssets, key = { it.id }) { asset ->
+                            val tone = when (asset.status) {
+                                "OPERATIONAL" -> StatusTone.POSITIVE
+                                "SERVICE_DUE", "MAINTENANCE" -> StatusTone.WARNING
+                                else -> StatusTone.NEGATIVE
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(asset.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Text(
-                                "Engine: ${asset.engineHours.toInt()}h / Next service: ${asset.nextServiceHours.toInt()}h",
-                                style = MonoMetaStyle,
-                                color = c.textSecondary,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            MineProgressBar(
-                                progress = (asset.engineHours / asset.nextServiceHours.coerceAtLeast(1.0)).toFloat(),
-                                color = if (asset.status == "SERVICE_DUE") c.warning else c.accent,
-                            )
-                            if (!asset.lastNote.isNullOrBlank()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(asset.lastNote, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                            val hrsUntilService = (asset.nextServiceHours - asset.engineHours).toInt()
+                            MineCard(
+                                onClick = { if (state.permissions.canCreateExtractionLog) editingFleet = asset },
+                                contentPadding = PaddingValues(14.dp),
+                                accentBorder = asset.status == "SERVICE_DUE",
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(asset.assetCode)
+                                    MineStatusBadge(asset.status.replace('_', ' '), tone)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(asset.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                Spacer(Modifier.height(3.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(
+                                        "Engine: ${asset.engineHours.toInt()}h / ${asset.nextServiceHours.toInt()}h",
+                                        style = MonoMetaStyle,
+                                        color = c.textSecondary,
+                                    )
+                                    Text(
+                                        if (hrsUntilService > 0) "${hrsUntilService}h left" else "Service overdue",
+                                        style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (hrsUntilService <= 25) c.warning else c.textMuted,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                MineProgressBar(
+                                    progress = (asset.engineHours / asset.nextServiceHours.coerceAtLeast(1.0)).toFloat(),
+                                    color = if (asset.status == "SERVICE_DUE" || hrsUntilService <= 0) c.warning else c.accent,
+                                )
+                                if (!asset.lastNote.isNullOrBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(asset.lastNote, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                                }
                             }
                         }
                     }
@@ -198,7 +259,10 @@ fun ExtractionScreen(
                 modifier = Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("${asset.assetCode} — ${asset.name}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MineCodeTag(asset.assetCode)
+                    Text(asset.name, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                }
                 MineFilterRow(
                     items = listOf(
                         "OPERATIONAL" to "Operational",
@@ -245,6 +309,8 @@ private fun GuidedExtractionWizard(
     var moisture by remember { mutableStateOf("2.2") }
     var notes by remember { mutableStateOf("") }
 
+    val tonnageVal = tonnage.toDoubleOrNull() ?: 0.0
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -254,7 +320,11 @@ private fun GuidedExtractionWizard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(s.logExtraction, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        MineProgressBar(progress = step / 2f)
+        MineStepperHeader(
+            steps = listOf("Zone & Shift", "Output & Crew"),
+            currentStep = step,
+            onStepClick = { step = it },
+        )
 
         if (step == 1) {
             Text("Select mine zone", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
@@ -292,8 +362,23 @@ private fun GuidedExtractionWizard(
                 onSelect = { method = it },
             )
         } else {
+            // Quick tonnage chips for fast gloved field entry
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("25", "50", "75", "100", "150")) { preset ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (tonnage.startsWith(preset)) c.accentSubtle else c.bgElevated)
+                            .border(1.dp, if (tonnage.startsWith(preset)) c.accent else c.borderHair, RoundedCornerShape(8.dp))
+                            .clickable { tonnage = "$preset.0" }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text("$preset MT", style = MonoMetaStyle, color = if (tonnage.startsWith(preset)) c.accent else c.textSecondary)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MineTextField(tonnage, { tonnage = it }, s.rawTonnageMt, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                MineTextField(tonnage, { tonnage = it }, s.rawTonnageMt, keyboardType = KeyboardType.Decimal, isError = tonnageVal <= 0, modifier = Modifier.weight(1f))
                 MineTextField(moisture, { moisture = it }, s.moisturePct, keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -321,10 +406,11 @@ private fun GuidedExtractionWizard(
             } else {
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = tonnageVal > 0 && crewLead.isNotBlank(),
                     onClick = {
                         onSubmit(
                             selectedZone, shiftCode, method,
-                            tonnage.toDoubleOrNull() ?: 0.0,
+                            tonnageVal,
                             crewLead, equipment,
                             fuel.toDoubleOrNull() ?: 0.0,
                             engineHrs.toDoubleOrNull() ?: 0.0,

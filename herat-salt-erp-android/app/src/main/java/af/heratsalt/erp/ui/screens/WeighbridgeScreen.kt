@@ -4,17 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,9 +29,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +52,7 @@ import af.heratsalt.erp.domain.PricingEngine
 import af.heratsalt.erp.i18n.Localization
 import af.heratsalt.erp.model.*
 import af.heratsalt.erp.ui.components.*
+import af.heratsalt.erp.ui.theme.HeroValueStyle
 import af.heratsalt.erp.ui.theme.KpiValueStyle
 import af.heratsalt.erp.ui.theme.LocalMineColors
 import af.heratsalt.erp.ui.theme.MonoDataStyle
@@ -70,7 +84,7 @@ fun WeighbridgeScreen(
     val context = LocalContext.current
 
     var query by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf<String>("ALL") }
+    var statusFilter by remember { mutableStateOf("ALL") }
     var showWizard by remember { mutableStateOf(false) }
     var selectedTicket by remember { mutableStateOf<WeighbridgeTicket?>(null) }
 
@@ -79,6 +93,12 @@ fun WeighbridgeScreen(
             showWizard = true
         }
     }
+
+    val activeTickets = remember(state.erp.weighbridgeTickets) {
+        state.erp.weighbridgeTickets.filter { it.status == TicketStatus.ACTIVE }
+    }
+    val totalActiveMt = remember(activeTickets) { activeTickets.sumOf { it.netWeightMt } }
+    val totalActiveAfn = remember(activeTickets) { activeTickets.sumOf { it.totalValueAfn } }
 
     val filtered = remember(state.erp.weighbridgeTickets, query, statusFilter) {
         state.erp.weighbridgeTickets.filter { t ->
@@ -98,6 +118,19 @@ fun WeighbridgeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Instant Shift Summary Strip
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Active loads" to "${activeTickets.size}",
+                        "Dispatched" to Localization.formatMt(totalActiveMt),
+                        "Shift value" to if (state.permissions.canViewFinancials) {
+                            Localization.formatMoney(totalActiveAfn, state.currency, state.erp.usdToAfn)
+                        } else "—",
+                    ),
+                )
+            }
+
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -112,11 +145,14 @@ fun WeighbridgeScreen(
                     )
                     FilledTonalIconButton(
                         onClick = onOpenQrScanner,
+                        shape = RoundedCornerShape(10.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = c.accentSubtle,
                             contentColor = c.accent,
                         ),
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .border(1.dp, c.accent.copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
                     ) {
                         Icon(Icons.Rounded.QrCodeScanner, contentDescription = s.scanQr)
                     }
@@ -127,7 +163,7 @@ fun WeighbridgeScreen(
                 MineFilterRow(
                     items = listOf(
                         "ALL" to "${s.all} (${state.erp.weighbridgeTickets.size})",
-                        "ACTIVE" to s.active,
+                        "ACTIVE" to "${s.active} (${activeTickets.size})",
                         "VOID_PENDING" to s.pending,
                         "VOIDED" to s.voided,
                     ),
@@ -140,9 +176,10 @@ fun WeighbridgeScreen(
                 item {
                     MineEmptyState(
                         title = "No weighbridge tickets",
-                        subtitle = "Issue a new Kanta waybill or clear your filter.",
+                        subtitle = "Issue a new Kanta waybill or adjust your search filter.",
                         actionLabel = if (state.permissions.canCreateWeighbridge) s.newTicket else null,
                         onAction = { showWizard = true },
+                        icon = Icons.Rounded.Scale,
                     )
                 }
             } else {
@@ -236,7 +273,7 @@ private fun TicketCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ticket.ticketNumber, style = MonoDataStyle, color = c.accent)
+                MineCodeTag(ticket.ticketNumber)
                 if (ticket.syncState == SyncState.PENDING_SYNC) {
                     MineStatusBadge("Offline", StatusTone.WARNING)
                 }
@@ -244,7 +281,7 @@ private fun TicketCard(
             MineStatusBadge(ticket.status.name.replace('_', ' '), tone)
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             ticket.counterpartyName,
             style = MaterialTheme.typography.titleSmall,
@@ -252,6 +289,7 @@ private fun TicketCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             "${ticket.truckPlate} · ${ticket.driverName} · ${Localization.saltGradeLabel(ticket.saltGrade, state.lang)}",
             style = MaterialTheme.typography.bodySmall,
@@ -273,7 +311,7 @@ private fun TicketCard(
                 Text("Net weight", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                 Text(
                     "${Localization.formatMt(ticket.netWeightMt)} (${Localization.formatKg(ticket.netWeightKg)})",
-                    style = MonoDataStyle,
+                    style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = c.textPrimary,
                 )
             }
@@ -281,7 +319,7 @@ private fun TicketCard(
                 Text(Localization.destinationLabel(ticket.destinationType, state.lang), style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                 Text(
                     Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn),
-                    style = MonoDataStyle,
+                    style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = c.accent,
                 )
             }
@@ -316,10 +354,17 @@ private fun GuidedWeighbridgeWizard(
     var grossKgText by remember { mutableStateOf("38500") }
     var tareKgText by remember { mutableStateOf("13500") }
 
+    val recentTrucks = remember(state.erp.weighbridgeTickets) {
+        state.erp.weighbridgeTickets
+            .distinctBy { it.truckPlate }
+            .take(5)
+    }
+
     val grossKg = grossKgText.toDoubleOrNull() ?: 0.0
     val tareKg = tareKgText.toDoubleOrNull() ?: 0.0
     val netKg = (grossKg - tareKg).coerceAtLeast(0.0)
     val netMt = netKg / 1000.0
+    val weightInvalid = grossKg <= tareKg || grossKg <= 0.0
 
     val quote = PricingEngine.calculateSaltPriceQuote(
         customerName = counterparty,
@@ -341,15 +386,13 @@ private fun GuidedWeighbridgeWizard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(s.ticketWizardTitle, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        val stepTitle = when (step) {
-            1 -> s.stepTruckParty
-            2 -> s.stepGradePricing
-            else -> s.stepWeightsConfirm
-        }
-        Text(stepTitle, style = MaterialTheme.typography.labelMedium, color = c.accent)
-        MineProgressBar(progress = step / 3f)
+        MineStepperHeader(
+            steps = listOf("Truck", "Grade", "Weight"),
+            currentStep = step,
+            onStepClick = { step = it },
+        )
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
 
         when (step) {
             1 -> {
@@ -361,9 +404,47 @@ private fun GuidedWeighbridgeWizard(
                     selected = direction,
                     onSelect = { direction = it },
                 )
+
+                // One-tap recent truck + driver quick-fill for dusty weighbridge cabins
+                if (recentTrucks.isNotEmpty()) {
+                    Text("Recent trucks", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recentTrucks, key = { it.id }) { recent ->
+                            val selected = truckPlate.equals(recent.truckPlate, ignoreCase = true)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) c.accentSubtle else c.bgElevated)
+                                    .border(1.dp, if (selected) c.accent else c.borderHair, RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        truckPlate = recent.truckPlate
+                                        driverName = recent.driverName
+                                        if (recent.driverTazkira.isNotBlank()) driverTazkira = recent.driverTazkira
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Rounded.LocalShipping, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                                Text(recent.truckPlate, style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+                            }
+                        }
+                    }
+                }
+
                 MineTextField(truckPlate, { truckPlate = it }, s.truckPlate, placeholder = "HRT-48291")
                 MineTextField(driverName, { driverName = it }, s.driverName, placeholder = "Mohammad Naser")
                 MineTextField(driverTazkira, { driverTazkira = it }, s.driverTazkira, placeholder = "1398-0402-88412")
+
+                // One-tap buyer quick-pick
+                if (state.erp.customers.isNotEmpty()) {
+                    Text("Saved buyers", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                    MineFilterRow(
+                        items = state.erp.customers.map { it.companyName to it.companyName },
+                        selected = counterparty,
+                        onSelect = { counterparty = it },
+                    )
+                }
                 MineTextField(counterparty, { counterparty = it }, s.counterparty, placeholder = "Buyer / Wholesaler")
                 MineFilterRow(
                     items = listOf("CASH" to "Cash", "HAWALA" to "Hawala", "BANK_TRANSFER" to "Bank"),
@@ -393,12 +474,13 @@ private fun GuidedWeighbridgeWizard(
                             Text(
                                 Localization.saltGradeLabel(g, state.lang),
                                 style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) c.accent else c.textPrimary,
                             )
                             Text(
                                 "${PricingEngine.gradeCostProfiles.getValue(g).standardListPriceAfn.toInt()} AFN/MT",
                                 style = MonoMetaStyle,
-                                color = c.textSecondary,
+                                color = if (active) c.accent else c.textSecondary,
                             )
                         }
                     }
@@ -411,6 +493,7 @@ private fun GuidedWeighbridgeWizard(
                     onSelect = { destination = it },
                 )
                 MineTextField(destinationDetail, { destinationDetail = it }, "Border / depot detail", placeholder = "Islam Qala Gate -> Mashhad")
+                Text("Source mine zone", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 MineFilterRow(
                     items = state.erp.zones.map { it.code to it.code },
                     selected = zoneCode,
@@ -424,6 +507,7 @@ private fun GuidedWeighbridgeWizard(
                         onValueChange = { grossKgText = it },
                         label = s.grossWeightKg,
                         keyboardType = KeyboardType.Number,
+                        isError = weightInvalid,
                         modifier = Modifier.weight(1f),
                     )
                     MineTextField(
@@ -435,34 +519,67 @@ private fun GuidedWeighbridgeWizard(
                     )
                 }
 
+                // Quick net-load presets for standard Afghan 6-wheel & 10-wheel trucks
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presets = listOf("15 MT Net" to 15000, "20 MT Net" to 20000, "25 MT Net" to 25000, "30 MT Net" to 30000)
+                    items(presets) { (label, deltaKg) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.bgElevated)
+                                .border(1.dp, c.borderHair, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    val baseTare = tareKg.takeIf { it > 0 } ?: 13500.0
+                                    grossKgText = (baseTare + deltaKg).toInt().toString()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(label, style = MonoMetaStyle, color = c.textSecondary)
+                        }
+                    }
+                }
+
+                if (weightInvalid) {
+                    MineAlertBanner(
+                        message = "Gross weight must be greater than tare weight to issue a waybill.",
+                        tone = StatusTone.NEGATIVE,
+                    )
+                }
+
                 // Live Terminal Calculation Box
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(c.bgTerminal)
-                        .border(1.dp, c.borderHair, RoundedCornerShape(12.dp))
+                        .border(1.dp, if (weightInvalid) c.negative.copy(alpha = 0.4f) else c.borderHover, RoundedCornerShape(12.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(s.netWeight, style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                     Text(
                         "${Localization.formatMt(netMt)}  (${Localization.formatKg(netKg)})",
-                        style = KpiValueStyle,
+                        style = HeroValueStyle,
                         color = if (netKg > 0) c.accent else c.negative,
                     )
                     HorizontalDivider(color = c.borderHair, modifier = Modifier.padding(vertical = 6.dp))
                     Text("Pricing: ${quote.pricingSource}", style = MonoMetaStyle, color = c.textSecondary)
-                    Text(
-                        "Unit: ${Localization.formatMoney(quote.finalUnitPriceAfn, state.currency, state.erp.usdToAfn)} / MT",
-                        style = MonoDataStyle,
-                        color = c.textPrimary,
-                    )
-                    Text(
-                        "Total: ${Localization.formatMoney(quote.finalUnitPriceAfn * netMt, state.currency, state.erp.usdToAfn)}",
-                        style = MonoDataStyle,
-                        color = c.positive,
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Unit rate", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        Text(
+                            "${Localization.formatMoney(quote.finalUnitPriceAfn, state.currency, state.erp.usdToAfn)} / MT",
+                            style = MonoDataStyle,
+                            color = c.textPrimary,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Total value", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        Text(
+                            Localization.formatMoney(quote.finalUnitPriceAfn * netMt, state.currency, state.erp.usdToAfn),
+                            style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.positive,
+                        )
+                    }
                 }
             }
         }
@@ -494,7 +611,7 @@ private fun GuidedWeighbridgeWizard(
                             destinationDetail, grossKg, tareKg, quote.finalUnitPriceAfn,
                         )
                     },
-                    enabled = netKg > 0 && truckPlate.isNotBlank() && driverName.isNotBlank(),
+                    enabled = !weightInvalid && truckPlate.isNotBlank() && driverName.isNotBlank(),
                     icon = Icons.Rounded.Verified,
                     modifier = Modifier.weight(1f),
                 )
@@ -540,7 +657,7 @@ private fun TicketDetailSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(ticket.ticketNumber, style = KpiValueStyle, color = c.accent)
                 Text("${ticket.truckPlate} · ${ticket.driverName}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
@@ -554,12 +671,22 @@ private fun TicketDetailSheet(
             )
         }
 
+        // Prominent Weight Triad Block (Gross / Tare / Net)
+        MineSummaryStrip(
+            items = listOf(
+                "Gross" to Localization.formatKg(ticket.grossWeightKg),
+                "Tare" to Localization.formatKg(ticket.tareWeightKg),
+                "Net MT" to Localization.formatMt(ticket.netWeightMt),
+            ),
+        )
+
         // Scannable Waybill QR Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color.White)
+                .border(1.dp, c.borderHair, RoundedCornerShape(12.dp))
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -567,7 +694,7 @@ private fun TicketDetailSheet(
                 Image(
                     bitmap = qrBitmap.asImageBitmap(),
                     contentDescription = "Waybill QR",
-                    modifier = Modifier.size(180.dp),
+                    modifier = Modifier.size(172.dp),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -578,17 +705,21 @@ private fun TicketDetailSheet(
             }
         }
 
-        // Summary Specs
+        // Summary Specs with crisp hairline dividers
         MineCard(contentPadding = PaddingValues(14.dp)) {
             DetailSpecRow("Buyer", ticket.counterpartyName)
+            DetailSpecDivider()
             DetailSpecRow("Salt grade", Localization.saltGradeLabel(ticket.saltGrade, state.lang))
+            DetailSpecDivider()
             DetailSpecRow("Destination", "${Localization.destinationLabel(ticket.destinationType, state.lang)} (${ticket.destinationDetail})")
-            DetailSpecRow("Gross / Tare", "${Localization.formatKg(ticket.grossWeightKg)} / ${Localization.formatKg(ticket.tareWeightKg)}")
-            DetailSpecRow("Net weight", "${Localization.formatMt(ticket.netWeightMt)} (${Localization.formatKg(ticket.netWeightKg)})")
-            DetailSpecRow("Total value", Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn))
+            DetailSpecDivider()
+            DetailSpecRow("Total value", Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn), accentValue = true)
+            DetailSpecDivider()
             DetailSpecRow("Payment", "${ticket.paymentMethod ?: "CASH"} ${ticket.hawalaRef ?: ""}".trim())
+            DetailSpecDivider()
             DetailSpecRow("Operator", ticket.operatorName)
             if (!ticket.voidReason.isNullOrBlank()) {
+                DetailSpecDivider()
                 DetailSpecRow("Void reason", ticket.voidReason)
             }
         }
@@ -622,6 +753,7 @@ private fun TicketDetailSheet(
                 MineTextField(voidReason, { voidReason = it }, s.voidReason, placeholder = "Explain scale error or buyer cancel")
                 MineDangerButton(
                     text = "${s.confirm} ${s.requestVoid}",
+                    enabled = voidReason.isNotBlank(),
                     onClick = {
                         onRequestVoid(voidReason)
                         showVoidInput = false
@@ -644,22 +776,36 @@ private fun TicketDetailSheet(
 }
 
 @Composable
-private fun DetailSpecRow(label: String, value: String) {
+private fun DetailSpecDivider() {
+    val c = LocalMineColors.current
+    HorizontalDivider(color = c.borderHair, modifier = Modifier.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun DetailSpecRow(label: String, value: String, accentValue: Boolean = false) {
     val c = LocalMineColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Spacer(Modifier.width(12.dp))
-        Text(value, style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
+        Text(
+            value,
+            style = if (accentValue) MonoDataStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodySmall,
+            color = if (accentValue) c.accent else c.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /**
  * Full-screen CameraX + ZXing QR Scanner for instant waybill authenticity verification at mine gates.
+ * Features precision corner-bracket viewfinder scrim, torch/flashlight toggle for night shifts, and manual fallback.
  */
 @Composable
 fun QrWaybillScannerScreen(
@@ -670,6 +816,7 @@ fun QrWaybillScannerScreen(
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasCamPermission by remember {
@@ -684,6 +831,8 @@ fun QrWaybillScannerScreen(
     var manualInput by remember { mutableStateOf("") }
     var lastScannedRaw by remember { mutableStateOf<String?>(null) }
     var matchedTicket by remember { mutableStateOf<WeighbridgeTicket?>(null) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (!hasCamPermission) {
@@ -702,6 +851,16 @@ fun QrWaybillScannerScreen(
             title = s.scanQr,
             subtitle = "Verify waybill authenticity at security gate",
             onBack = onClose,
+            actionIcon = if (hasCamPermission) {
+                if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff
+            } else null,
+            actionLabel = "Toggle flashlight",
+            onAction = if (hasCamPermission) {
+                {
+                    torchEnabled = !torchEnabled
+                    boundCamera?.cameraControl?.enableTorch(torchEnabled)
+                }
+            } else null,
         )
 
         Box(
@@ -714,7 +873,10 @@ fun QrWaybillScannerScreen(
             if (hasCamPermission) {
                 val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
                 DisposableEffect(Unit) {
-                    onDispose { analysisExecutor.shutdown() }
+                    onDispose {
+                        boundCamera?.cameraControl?.enableTorch(false)
+                        analysisExecutor.shutdown()
+                    }
                 }
                 AndroidView(
                     factory = { ctx ->
@@ -745,8 +907,11 @@ fun QrWaybillScannerScreen(
                                                 val scannedText = result.text
                                                 if (!scannedText.isNullOrBlank()) {
                                                     ContextCompat.getMainExecutor(ctx).execute {
-                                                        lastScannedRaw = scannedText
-                                                        matchedTicket = onLookupQr(scannedText)
+                                                        if (scannedText != lastScannedRaw) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            lastScannedRaw = scannedText
+                                                            matchedTicket = onLookupQr(scannedText)
+                                                        }
                                                     }
                                                 }
                                             }
@@ -759,23 +924,78 @@ fun QrWaybillScannerScreen(
                                 }
                             runCatching {
                                 provider.unbindAll()
-                                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analyzer)
+                                val cam = provider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    analyzer,
+                                )
+                                boundCamera = cam
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-                // Viewfinder framing box
+
+                // Precision Corner-Bracket Viewfinder Overlay with Dimmed Scrim
+                val bracketColor = if (matchedTicket != null) c.positive else c.accent
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+                ) {
+                    val boxSize = minOf(size.width, size.height) * 0.62f
+                    val left = (size.width - boxSize) / 2f
+                    val top = (size.height - boxSize) / 2f
+                    val corner = 26f
+                    val bracketLen = 36f
+                    val strokeW = 6f
+
+                    drawRect(Color.Black.copy(alpha = 0.56f))
+                    drawRoundRect(
+                        color = Color.Transparent,
+                        topLeft = Offset(left, top),
+                        size = Size(boxSize, boxSize),
+                        cornerRadius = CornerRadius(corner, corner),
+                        blendMode = BlendMode.Clear,
+                    )
+
+                    // Top-left corner
+                    drawLine(bracketColor, Offset(left, top + bracketLen), Offset(left, top), strokeW, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(left, top), Offset(left + bracketLen, top), strokeW, StrokeCap.Round)
+                    // Top-right corner
+                    drawLine(bracketColor, Offset(left + boxSize - bracketLen, top), Offset(left + boxSize, top), strokeW, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(left + boxSize, top), Offset(left + boxSize, top + bracketLen), strokeW, StrokeCap.Round)
+                    // Bottom-left corner
+                    drawLine(bracketColor, Offset(left, top + boxSize - bracketLen), Offset(left, top + boxSize), strokeW, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(left, top + boxSize), Offset(left + bracketLen, top + boxSize), strokeW, StrokeCap.Round)
+                    // Bottom-right corner
+                    drawLine(bracketColor, Offset(left + boxSize - bracketLen, top + boxSize), Offset(left + boxSize, top + boxSize), strokeW, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(left + boxSize, top + boxSize - bracketLen), Offset(left + boxSize, top + boxSize), strokeW, StrokeCap.Round)
+                }
+
+                // Subtle bottom camera guidance pill
                 Box(
                     modifier = Modifier
-                        .size(230.dp)
-                        .border(2.dp, c.accent, RoundedCornerShape(18.dp)),
-                )
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Align waybill QR code inside frame",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Text("Camera permission needed to scan QR codes", color = Color.White)
-                    Spacer(Modifier.height(12.dp))
+                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = c.accent, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text("Camera permission needed to scan QR codes", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(14.dp))
                     MinePrimaryButton("Grant camera access", onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) })
                 }
             }
@@ -786,24 +1006,37 @@ fun QrWaybillScannerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(c.bgCard)
+                .border(1.dp, c.borderHair)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (lastScannedRaw != null) {
                 val found = matchedTicket
                 if (found != null) {
-                    MineStatusBadge(
-                        "${s.qrVerified}: ${found.ticketNumber} (${found.status.name})",
-                        if (found.status == TicketStatus.ACTIVE) StatusTone.POSITIVE else StatusTone.WARNING,
-                    )
-                    Text(
-                        "${found.truckPlate} · ${found.driverName} · ${Localization.formatMt(found.netWeightMt)} · ${found.counterpartyName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textPrimary,
-                    )
+                    MineCard(
+                        contentPadding = PaddingValues(12.dp),
+                        containerColor = if (found.status == TicketStatus.ACTIVE) c.positiveSubtle else c.warningSubtle,
+                        accentBorder = false,
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            MineStatusBadge(
+                                "${s.qrVerified}: ${found.ticketNumber}",
+                                if (found.status == TicketStatus.ACTIVE) StatusTone.POSITIVE else StatusTone.WARNING,
+                            )
+                            Text(Localization.formatMt(found.netWeightMt), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "${found.truckPlate} · ${found.driverName} · ${found.counterpartyName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textPrimary,
+                        )
+                    }
                 } else {
-                    MineStatusBadge(s.qrNotFound, StatusTone.NEGATIVE)
-                    Text(lastScannedRaw ?: "", style = MonoMetaStyle, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MineAlertBanner(
+                        message = "${s.qrNotFound}: ${lastScannedRaw?.take(36) ?: ""}",
+                        tone = StatusTone.NEGATIVE,
+                    )
                 }
             }
 
@@ -817,6 +1050,7 @@ fun QrWaybillScannerScreen(
                 )
                 MinePrimaryButton(
                     text = "Verify",
+                    enabled = manualInput.isNotBlank(),
                     onClick = {
                         lastScannedRaw = manualInput
                         matchedTicket = onLookupQr(manualInput)

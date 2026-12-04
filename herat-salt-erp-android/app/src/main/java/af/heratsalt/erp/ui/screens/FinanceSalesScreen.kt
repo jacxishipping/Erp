@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import af.heratsalt.erp.domain.PricingEngine
@@ -65,10 +66,15 @@ fun FinanceSalesScreen(
             MineEmptyState(
                 title = "Finance access restricted",
                 subtitle = "Your role (${Localization.roleLabel(state.session?.role ?: UserRole.WEIGHBRIDGE_CLERK, state.lang)}) does not include financial ledger permissions.",
+                icon = Icons.Rounded.Lock,
             )
         }
         return
     }
+
+    val totalInvoicedAfn = state.erp.invoices.sumOf { it.totalAfn }
+    val totalCollectedAfn = state.erp.invoices.sumOf { it.paidAfn }
+    val totalReceivableAfn = (totalInvoicedAfn - totalCollectedAfn).coerceAtLeast(0.0)
 
     Box(modifier = Modifier.fillMaxSize().background(c.bgMain)) {
         LazyColumn(
@@ -76,6 +82,16 @@ fun FinanceSalesScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Invoiced" to Localization.formatMoney(totalInvoicedAfn, state.currency, state.erp.usdToAfn),
+                        "Collected" to Localization.formatMoney(totalCollectedAfn, state.currency, state.erp.usdToAfn),
+                        "Due" to Localization.formatMoney(totalReceivableAfn, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+
             item {
                 MineSegmentedTabs(
                     items = listOf(
@@ -94,7 +110,17 @@ fun FinanceSalesScreen(
                     item {
                         MineCard {
                             Text("Cost-Plus & Contract Salt Pricing", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
+                            if (state.erp.customers.isNotEmpty()) {
+                                Text("Quick select buyer", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                Spacer(Modifier.height(6.dp))
+                                MineFilterRow(
+                                    items = state.erp.customers.map { it.companyName to it.companyName },
+                                    selected = customerName,
+                                    onSelect = { customerName = it },
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
                             MineTextField(customerName, { customerName = it }, s.counterparty)
                             Spacer(Modifier.height(10.dp))
                             Text("Salt grade", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
@@ -125,11 +151,11 @@ fun FinanceSalesScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(c.bgTerminal)
-                                    .border(1.dp, c.borderHair, RoundedCornerShape(12.dp))
+                                    .border(1.dp, c.borderHover, RoundedCornerShape(12.dp))
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(quote.pricingSource, style = MonoMetaStyle, color = c.accent)
+                                Text(quote.pricingSource, style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
                                 QuoteLine("Extraction + Processing", "${(quote.extractionAfn + quote.processingIodineAfn).toInt()} AFN/MT")
                                 QuoteLine("Packaging + MoMP Royalty", "${(quote.packagingAfn + quote.mompRoyaltyAfn).toInt()} AFN/MT")
                                 QuoteLine("Corridor Freight", "${quote.transportAfn.toInt()} AFN/MT")
@@ -148,7 +174,7 @@ fun FinanceSalesScreen(
                                         Text("Order Total", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                                         Text(
                                             Localization.formatMoney(quote.totalOrderAfn, state.currency, state.erp.usdToAfn),
-                                            style = MonoDataStyle,
+                                            style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
                                             color = c.textPrimary,
                                         )
                                         Text(
@@ -174,92 +200,129 @@ fun FinanceSalesScreen(
                     }
                 }
                 "INVOICES" -> {
-                    items(state.erp.invoices, key = { it.id }) { inv ->
-                        val due = (inv.totalAfn - inv.paidAfn).coerceAtLeast(0.0)
-                        val tone = when (inv.status) {
-                            "PAID" -> StatusTone.POSITIVE
-                            "PARTIAL" -> StatusTone.WARNING
-                            else -> StatusTone.SKY
+                    if (state.erp.invoices.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No sales invoices",
+                                subtitle = "Generate a quote in the Pricing tab or issue an outbound weighbridge ticket.",
+                                icon = Icons.Rounded.ReceiptLong,
+                            )
                         }
-                        MineCard(
-                            onClick = { if (due > 0 && state.permissions.canManageFinance) settlingInvoice = inv },
-                            contentPadding = PaddingValues(14.dp),
-                        ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(inv.invoiceNumber, style = MonoDataStyle, color = c.accent)
-                                MineStatusBadge(inv.status, tone)
+                    } else {
+                        items(state.erp.invoices, key = { it.id }) { inv ->
+                            val due = (inv.totalAfn - inv.paidAfn).coerceAtLeast(0.0)
+                            val tone = when (inv.status) {
+                                "PAID" -> StatusTone.POSITIVE
+                                "PARTIAL" -> StatusTone.WARNING
+                                else -> StatusTone.SKY
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(inv.customerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Text("${inv.ticketNumber} · ${Localization.formatMt(inv.quantityMt)}", style = MonoMetaStyle, color = c.textMuted)
-                            Spacer(Modifier.height(8.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Total: ${Localization.formatMoney(inv.totalAfn, state.currency, inv.lockedUsdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
-                                Text(
-                                    if (due > 0) "Due: ${Localization.formatMoney(due, state.currency, inv.lockedUsdToAfn)}" else "Settled",
-                                    style = MonoDataStyle,
-                                    color = if (due > 0) c.warning else c.positive,
-                                )
+                            MineCard(
+                                onClick = { if (due > 0 && state.permissions.canManageFinance) settlingInvoice = inv },
+                                contentPadding = PaddingValues(14.dp),
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(inv.invoiceNumber)
+                                    MineStatusBadge(inv.status, tone)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(inv.customerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                Text("${inv.ticketNumber} · ${Localization.formatMt(inv.quantityMt)}", style = MonoMetaStyle, color = c.textMuted)
+                                Spacer(Modifier.height(8.dp))
+                                HorizontalDivider(color = c.borderHair)
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Total: ${Localization.formatMoney(inv.totalAfn, state.currency, inv.lockedUsdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
+                                    Text(
+                                        if (due > 0) "Due: ${Localization.formatMoney(due, state.currency, inv.lockedUsdToAfn)}" else "Settled",
+                                        style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (due > 0) c.warning else c.positive,
+                                    )
+                                }
+                                if (due > 0 && state.permissions.canManageFinance) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("Tap to record cash, bank, or Hawala settlement", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                                }
                             }
                         }
                     }
                 }
                 "LEDGER" -> {
-                    items(state.erp.financialLedger, key = { it.id }) { entry ->
-                        MineCard(contentPadding = PaddingValues(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(entry.entryType.replace('_', ' '), style = MaterialTheme.typography.labelMedium, color = c.accent)
-                                MineStatusBadge(entry.method, if (entry.method == "HAWALA") StatusTone.SKY else StatusTone.NEUTRAL)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(entry.counterparty, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                Localization.formatMoney(entry.amountAfnEquiv, state.currency, entry.lockedUsdToAfn),
-                                style = MonoDataStyle,
-                                color = c.positive,
+                    if (state.erp.financialLedger.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No ledger settlements",
+                                subtitle = "Post Cash, Bank, or Hawala receipts using the button below.",
+                                icon = Icons.Rounded.AccountBalanceWallet,
                             )
-                            if (!entry.hawalaSarafName.isNullOrBlank() || !entry.hawalaCode.isNullOrBlank()) {
+                        }
+                    } else {
+                        items(state.erp.financialLedger, key = { it.id }) { entry ->
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(entry.entryType.replace('_', ' '), accent = false)
+                                    MineStatusBadge(entry.method, if (entry.method == "HAWALA") StatusTone.SKY else StatusTone.NEUTRAL)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(entry.counterparty, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Hawala: ${entry.hawalaSarafName ?: ""} ${entry.hawalaCode ?: ""}".trim(),
-                                    style = MonoMetaStyle,
-                                    color = c.textSecondary,
+                                    Localization.formatMoney(entry.amountAfnEquiv, state.currency, entry.lockedUsdToAfn),
+                                    style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                    color = c.positive,
                                 )
+                                if (!entry.hawalaSarafName.isNullOrBlank() || !entry.hawalaCode.isNullOrBlank()) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "Hawala: ${entry.hawalaSarafName ?: ""} ${entry.hawalaCode ?: ""}".trim(),
+                                        style = MonoMetaStyle,
+                                        color = c.textSecondary,
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 "ROYALTIES" -> {
-                    items(state.erp.mompRoyalties, key = { it.id }) { roy ->
-                        val tone = when (roy.status) {
-                            "PAID" -> StatusTone.POSITIVE
-                            "FILED" -> StatusTone.SKY
-                            else -> StatusTone.WARNING
-                        }
-                        MineCard(contentPadding = PaddingValues(14.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(roy.periodLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                                MineStatusBadge(roy.status, tone)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Extracted: ${Localization.formatMt(roy.extractedMt)} · Exported: ${Localization.formatMt(roy.exportedMt)}",
-                                style = MonoMetaStyle,
-                                color = c.textSecondary,
+                    if (state.erp.mompRoyalties.isEmpty()) {
+                        item {
+                            MineEmptyState(
+                                title = "No MoMP royalty filings",
+                                subtitle = "Ministry of Mines & Petroleum tonnage royalty periods will appear here.",
+                                icon = Icons.Rounded.Gavel,
                             )
-                            Text("Border Ref: ${roy.customsBorderRef}", style = MonoMetaStyle, color = c.textMuted)
-                            Spacer(Modifier.height(8.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        }
+                    } else {
+                        items(state.erp.mompRoyalties, key = { it.id }) { roy ->
+                            val tone = when (roy.status) {
+                                "PAID" -> StatusTone.POSITIVE
+                                "FILED" -> StatusTone.SKY
+                                else -> StatusTone.WARNING
+                            }
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(roy.periodLabel, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                                    MineStatusBadge(roy.status, tone)
+                                }
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    Localization.formatMoney(roy.totalRoyaltyAfn, state.currency, state.erp.usdToAfn),
-                                    style = MonoDataStyle,
-                                    color = c.accent,
+                                    "Extracted: ${Localization.formatMt(roy.extractedMt)} · Exported: ${Localization.formatMt(roy.exportedMt)}",
+                                    style = MonoMetaStyle,
+                                    color = c.textSecondary,
                                 )
-                                if (roy.status != "PAID" && state.permissions.canManageFinance) {
-                                    MineSecondaryButton(
-                                        text = if (roy.status == "PENDING") "Mark Filed" else "Mark Paid",
-                                        onClick = { onAdvanceRoyalty(roy.id) },
+                                Text("Border Ref: ${roy.customsBorderRef}", style = MonoMetaStyle, color = c.textMuted)
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        Localization.formatMoney(roy.totalRoyaltyAfn, state.currency, state.erp.usdToAfn),
+                                        style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                        color = c.accent,
                                     )
+                                    if (roy.status != "PAID" && state.permissions.canManageFinance) {
+                                        MineSecondaryButton(
+                                            text = if (roy.status == "PENDING") "Mark Filed" else "Mark Paid",
+                                            onClick = { onAdvanceRoyalty(roy.id) },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -288,13 +351,14 @@ fun FinanceSalesScreen(
             var amountText by remember { mutableStateOf(remaining.toLong().toString()) }
             var method by remember { mutableStateOf("HAWALA") }
             var hawalaRef by remember { mutableStateOf("") }
+            val payVal = amountText.toDoubleOrNull() ?: 0.0
             Column(
                 modifier = Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${s.settleInvoice} — ${inv.invoiceNumber}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text(inv.customerName, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                MineTextField(amountText, { amountText = it }, "Payment amount (AFN)", keyboardType = KeyboardType.Number)
+                Text("${inv.customerName} · Remaining ${Localization.formatMoney(remaining, state.currency, inv.lockedUsdToAfn)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                MineTextField(amountText, { amountText = it }, "Payment amount (AFN)", keyboardType = KeyboardType.Number, isError = payVal <= 0)
                 MineFilterRow(
                     items = listOf("CASH" to "Cash", "HAWALA" to "Hawala", "BANK_TRANSFER" to "Bank"),
                     selected = method,
@@ -305,8 +369,9 @@ fun FinanceSalesScreen(
                 }
                 MinePrimaryButton(
                     text = s.confirm,
+                    enabled = payVal > 0,
                     onClick = {
-                        onSettleInvoice(inv.id, amountText.toDoubleOrNull() ?: 0.0, method, hawalaRef)
+                        onSettleInvoice(inv.id, payVal, method, hawalaRef)
                         settlingInvoice = null
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -324,17 +389,16 @@ fun FinanceSalesScreen(
             var method by remember { mutableStateOf("HAWALA") }
             var saraf by remember { mutableStateOf("") }
             var code by remember { mutableStateOf("") }
+            val amtVal = amount.toDoubleOrNull() ?: 0.0
             Column(
                 modifier = Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(s.postSettlement, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineTextField(counterparty, { counterparty = it }, s.counterparty)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MineTextField(amount, { amount = it }, "Amount", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                }
+                MineTextField(amount, { amount = it }, "Amount", keyboardType = KeyboardType.Decimal)
                 MineSegmentedTabs(
-                    items = listOf(CurrencyCode.AFN to "AFN", CurrencyCode.USD to "USD"),
+                    items = listOf(CurrencyCode.AFN to "AFN (؋)", CurrencyCode.USD to "USD ($)"),
                     selected = curr,
                     onSelect = { curr = it },
                 )
@@ -349,8 +413,9 @@ fun FinanceSalesScreen(
                 }
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = counterparty.isNotBlank() && amtVal > 0,
                     onClick = {
-                        onPostSettlement("RECEIVABLE_PAYMENT", counterparty, curr, amount.toDoubleOrNull() ?: 0.0, method, saraf, code)
+                        onPostSettlement("RECEIVABLE_PAYMENT", counterparty, curr, amtVal, method, saraf, code)
                         showSettlementSheet = false
                     },
                     modifier = Modifier.fillMaxWidth(),

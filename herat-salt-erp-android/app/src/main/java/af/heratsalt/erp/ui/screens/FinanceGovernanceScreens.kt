@@ -5,11 +5,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import af.heratsalt.erp.i18n.Localization
@@ -31,7 +32,16 @@ fun CustomersContractsScreen(
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
     var tab by remember { mutableStateOf("CUSTOMERS") }
+    var query by remember { mutableStateOf("") }
     var showSheet by remember { mutableStateOf(false) }
+
+    val totalOutstanding = state.erp.customers.sumOf { it.outstandingAfn }
+    val filteredCustomers = state.erp.customers.filter {
+        query.isBlank() || it.companyName.contains(query, true) || it.code.contains(query, true)
+    }
+    val filteredContracts = state.erp.contracts.filter {
+        query.isBlank() || it.customerName.contains(query, true) || it.contractCode.contains(query, true)
+    }
 
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
@@ -43,46 +53,76 @@ fun CustomersContractsScreen(
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Buyers" to "${state.erp.customers.size}",
+                        "Contracts" to "${state.erp.contracts.size}",
+                        "Receivable" to Localization.formatMoney(totalOutstanding, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+            item {
                 MineSegmentedTabs(
                     items = listOf("CUSTOMERS" to "Customers", "CONTRACTS" to "Contracts"),
                     selected = tab,
                     onSelect = { tab = it },
                 )
             }
+            item {
+                MineSearchBar(query, { query = it }, s.search)
+            }
             if (tab == "CUSTOMERS") {
-                items(state.erp.customers, key = { it.id }) { cust ->
-                    MineCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(cust.code, style = MonoDataStyle, color = c.accent)
-                            MineStatusBadge(cust.customerType.replace('_', ' '), StatusTone.SKY)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(cust.companyName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text("${cust.phone} · Preferred ${cust.preferredCurrency.code}", style = MonoMetaStyle, color = c.textMuted)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Credit limit: ${Localization.formatMoney(cust.creditLimitAfn, state.currency, state.erp.usdToAfn)}", style = MonoMetaStyle, color = c.textSecondary)
-                            Text("Due: ${Localization.formatMoney(cust.outstandingAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle, color = if (cust.outstandingAfn > 0) c.warning else c.positive)
+                if (filteredCustomers.isEmpty()) {
+                    item {
+                        MineEmptyState("No matching buyers", "Add a wholesaler or export buyer with the + button.", icon = Icons.Rounded.Groups)
+                    }
+                } else {
+                    items(filteredCustomers, key = { it.id }) { cust ->
+                        val creditRatio = (cust.outstandingAfn / cust.creditLimitAfn.coerceAtLeast(1.0)).toFloat()
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                MineCodeTag(cust.code)
+                                MineStatusBadge(cust.customerType.replace('_', ' '), StatusTone.SKY)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(cust.companyName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text("${cust.phone} · Preferred ${cust.preferredCurrency.code}", style = MonoMetaStyle, color = c.textMuted)
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Credit: ${Localization.formatMoney(cust.creditLimitAfn, state.currency, state.erp.usdToAfn)}", style = MonoMetaStyle, color = c.textSecondary)
+                                Text("Due: ${Localization.formatMoney(cust.outstandingAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = if (cust.outstandingAfn > 0) c.warning else c.positive)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            MineProgressBar(
+                                progress = creditRatio,
+                                color = if (creditRatio > 0.8f) c.warning else c.accent,
+                            )
                         }
                     }
                 }
             } else {
-                items(state.erp.contracts, key = { it.id }) { ctr ->
-                    MineCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(ctr.contractCode, style = MonoDataStyle, color = c.accent)
-                            MineStatusBadge(ctr.status, StatusTone.POSITIVE)
+                if (filteredContracts.isEmpty()) {
+                    item {
+                        MineEmptyState("No tonnage contracts", "Tap + to register tiered pricing agreements.", icon = Icons.Rounded.Handshake)
+                    }
+                } else {
+                    items(filteredContracts, key = { it.id }) { ctr ->
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                MineCodeTag(ctr.contractCode)
+                                MineStatusBadge(ctr.status, StatusTone.POSITIVE)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(ctr.customerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text("${Localization.saltGradeLabel(ctr.saltGrade, state.lang)} · Valid until ${ctr.validUntil}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Delivered: ${ctr.deliveredMt.toInt()} / ${ctr.contractedMt.toInt()} MT", style = MonoMetaStyle, color = c.textPrimary)
+                                Text("${ctr.tierPriceAfnPerMt.toInt()} AFN/MT", style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            MineProgressBar(progress = (ctr.deliveredMt / ctr.contractedMt.coerceAtLeast(1.0)).toFloat())
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(ctr.customerName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text("${Localization.saltGradeLabel(ctr.saltGrade, state.lang)} · Valid until ${ctr.validUntil}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Delivered: ${ctr.deliveredMt.toInt()} / ${ctr.contractedMt.toInt()} MT", style = MonoMetaStyle, color = c.textPrimary)
-                            Text("${ctr.tierPriceAfnPerMt.toInt()} AFN/MT", style = MonoDataStyle, color = c.accent)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        MineProgressBar(progress = (ctr.deliveredMt / ctr.contractedMt.coerceAtLeast(1.0)).toFloat())
                     }
                 }
             }
@@ -106,6 +146,7 @@ fun CustomersContractsScreen(
                     MineSegmentedTabs(listOf(CurrencyCode.AFN to "AFN", CurrencyCode.USD to "USD"), pref) { pref = it }
                     MinePrimaryButton(
                         text = s.save,
+                        enabled = name.isNotBlank(),
                         onClick = {
                             onAddCustomer(name, type, phone, limit.toDoubleOrNull() ?: 0.0, pref)
                             showSheet = false
@@ -130,6 +171,7 @@ fun CustomersContractsScreen(
                     MineTextField(until, { until = it }, "Valid until (YYYY-MM-DD)")
                     MinePrimaryButton(
                         text = s.save,
+                        enabled = cust.isNotBlank() && (mt.toDoubleOrNull() ?: 0.0) > 0,
                         onClick = {
                             onAddContract(cust, grade, mt.toDoubleOrNull() ?: 0.0, tierPrice.toDoubleOrNull() ?: 0.0, until)
                             showSheet = false
@@ -154,6 +196,9 @@ fun AccountingGlScreen(
     var tab by remember { mutableStateOf("GL") }
     var showAdd by remember { mutableStateOf(false) }
 
+    val totalDebits = state.erp.glAccounts.sumOf { it.debitAfn }
+    val totalCredits = state.erp.glAccounts.sumOf { it.creditAfn }
+
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modAccounting,
@@ -164,35 +209,60 @@ fun AccountingGlScreen(
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Accounts" to "${state.erp.glAccounts.size}",
+                        "Total Dr" to Localization.formatMoney(totalDebits, state.currency, state.erp.usdToAfn),
+                        "Total Cr" to Localization.formatMoney(totalCredits, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+            item {
                 MineSegmentedTabs(listOf("GL" to "Chart of Accounts", "JRN" to "Journals"), tab) { tab = it }
             }
             if (tab == "GL") {
-                items(state.erp.glAccounts, key = { it.code }) { acc ->
-                    val net = acc.debitAfn - acc.creditAfn
-                    MineCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${acc.code} · ${acc.accountType}", style = MonoDataStyle, color = c.accent)
-                            Text(Localization.formatMoney(kotlin.math.abs(net), state.currency, state.erp.usdToAfn), style = MonoDataStyle, color = c.textPrimary)
+                if (state.erp.glAccounts.isEmpty()) {
+                    item { MineEmptyState("No GL accounts", "Sync chart of accounts from server.", icon = Icons.Rounded.AccountBalance) }
+                } else {
+                    items(state.erp.glAccounts, key = { it.code }) { acc ->
+                        val net = acc.debitAfn - acc.creditAfn
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    MineCodeTag(acc.code)
+                                    MineStatusBadge(acc.accountType, StatusTone.NEUTRAL)
+                                }
+                                Text(Localization.formatMoney(kotlin.math.abs(net), state.currency, state.erp.usdToAfn), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(acc.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Text(
+                                "Dr ${Localization.formatMoney(acc.debitAfn, state.currency, state.erp.usdToAfn)} · Cr ${Localization.formatMoney(acc.creditAfn, state.currency, state.erp.usdToAfn)}",
+                                style = MonoMetaStyle,
+                                color = c.textMuted,
+                            )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(acc.name, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text("Dr ${acc.debitAfn.toLong()} · Cr ${acc.creditAfn.toLong()} AFN", style = MonoMetaStyle, color = c.textMuted)
                     }
                 }
             } else {
-                items(state.erp.journals, key = { it.entryNumber }) { j ->
-                    MineCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(j.entryNumber, style = MonoDataStyle, color = c.accent)
-                            Text(j.entryDate, style = MonoMetaStyle, color = c.textMuted)
+                if (state.erp.journals.isEmpty()) {
+                    item { MineEmptyState("No journal entries", "Tap + to post a balanced Dr/Cr journal entry.", icon = Icons.Rounded.MenuBook) }
+                } else {
+                    items(state.erp.journals, key = { it.entryNumber }) { j ->
+                        MineCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                MineCodeTag(j.entryNumber)
+                                Text(j.entryDate, style = MonoMetaStyle, color = c.textMuted)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(j.memo, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Dr ${j.debitAccountCode} / Cr ${j.creditAccountCode} · ${Localization.formatMoney(j.amountAfn, state.currency, state.erp.usdToAfn)}",
+                                style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.positive,
+                            )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(j.memo, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text(
-                            "Dr ${j.debitAccountCode} / Cr ${j.creditAccountCode} · ${Localization.formatMoney(j.amountAfn, state.currency, state.erp.usdToAfn)}",
-                            style = MonoDataStyle,
-                            color = c.positive,
-                        )
                     }
                 }
             }
@@ -205,16 +275,21 @@ fun AccountingGlScreen(
             var dr by remember { mutableStateOf(state.erp.glAccounts.first().code) }
             var cr by remember { mutableStateOf(state.erp.glAccounts.last().code) }
             var amt by remember { mutableStateOf("") }
+            val amtVal = amt.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Post double-entry journal", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineTextField(memo, { memo = it }, "Memo / description")
                 MineFilterRow(state.erp.glAccounts.map { it.code to "Dr ${it.code}" }, dr) { dr = it }
                 MineFilterRow(state.erp.glAccounts.map { it.code to "Cr ${it.code}" }, cr) { cr = it }
+                if (dr == cr) {
+                    MineAlertBanner("Debit and credit accounts must be different.", StatusTone.WARNING)
+                }
                 MineTextField(amt, { amt = it }, "Amount (AFN)", keyboardType = KeyboardType.Number)
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = memo.isNotBlank() && dr != cr && amtVal > 0,
                     onClick = {
-                        onPostJournal(memo, dr, cr, amt.toDoubleOrNull() ?: 0.0)
+                        onPostJournal(memo, dr, cr, amtVal)
                         showAdd = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -235,6 +310,8 @@ fun MineExpensesScreen(
     val s = Localization.strings(state.lang)
     var showAdd by remember { mutableStateOf(false) }
 
+    val totalExp = state.erp.mineExpenses.sumOf { it.amountAfn }
+
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modExpenses,
@@ -244,15 +321,30 @@ fun MineExpensesScreen(
             onAction = if (state.permissions.canManageFinance) ({ showAdd = true }) else null,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.mineExpenses, key = { it.expenseCode }) { exp ->
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${exp.expenseCode} · ${exp.category}", style = MonoDataStyle, color = c.accent)
-                        Text(Localization.formatMoney(exp.amountAfn, state.currency, state.erp.usdToAfn), style = MonoDataStyle, color = c.negative)
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Expenses" to "${state.erp.mineExpenses.size}",
+                        "Total spent" to Localization.formatMoney(totalExp, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+            if (state.erp.mineExpenses.isEmpty()) {
+                item { MineEmptyState("No field expenses", "Tap + to log site diesel, camp catering, or blasting vouchers.", icon = Icons.Rounded.Payments) }
+            } else {
+                items(state.erp.mineExpenses, key = { it.expenseCode }) { exp ->
+                    MineCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                MineCodeTag(exp.expenseCode)
+                                MineStatusBadge(exp.category, StatusTone.NEUTRAL)
+                            }
+                            Text(Localization.formatMoney(exp.amountAfn, state.currency, state.erp.usdToAfn), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.negative)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(exp.description, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("${exp.payee} · Ref ${exp.receiptRef} · ${exp.recordedAt}", style = MonoMetaStyle, color = c.textMuted)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(exp.description, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text("${exp.payee} · Ref ${exp.receiptRef} · ${exp.recordedAt}", style = MonoMetaStyle, color = c.textMuted)
                 }
             }
         }
@@ -265,6 +357,7 @@ fun MineExpensesScreen(
             var payee by remember { mutableStateOf("") }
             var amt by remember { mutableStateOf("") }
             var ref by remember { mutableStateOf("") }
+            val amtVal = amt.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Record mine expense", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineFilterRow(listOf("Diesel & Lubricants" to "Diesel", "Site Catering" to "Catering", "Spare Parts" to "Parts", "Blasting" to "Blasting"), cat) { cat = it }
@@ -274,8 +367,9 @@ fun MineExpensesScreen(
                 MineTextField(ref, { ref = it }, "Receipt ref")
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = desc.isNotBlank() && amtVal > 0,
                     onClick = {
-                        onAddExpense(cat, desc, payee, amt.toDoubleOrNull() ?: 0.0, ref)
+                        onAddExpense(cat, desc, payee, amtVal, ref)
                         showAdd = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -297,6 +391,9 @@ fun SupplierBillsScreen(
     val s = Localization.strings(state.lang)
     var showAdd by remember { mutableStateOf(false) }
 
+    val unpaidTotal = state.erp.supplierBills.filter { it.status != "PAID" }.sumOf { it.amountAfn }
+    val unpaidCount = state.erp.supplierBills.count { it.status != "PAID" }
+
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
             title = s.modSuppliers,
@@ -306,20 +403,33 @@ fun SupplierBillsScreen(
             onAction = if (state.permissions.canManageFinance) ({ showAdd = true }) else null,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.supplierBills, key = { it.billNumber }) { bill ->
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(bill.billNumber, style = MonoDataStyle, color = c.accent)
-                        MineStatusBadge(bill.status, if (bill.status == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(bill.supplierName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text("${bill.category} · Due ${bill.dueDate}", style = MonoMetaStyle, color = c.textMuted)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(Localization.formatMoney(bill.amountAfn, state.currency, state.erp.usdToAfn), style = MonoDataStyle, color = c.textPrimary)
-                        if (bill.status != "PAID" && state.permissions.canManageFinance) {
-                            MinePrimaryButton("Pay bill", onClick = { onPayBill(bill.billNumber, "MOBILE-SETTLED") })
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Total bills" to "${state.erp.supplierBills.size}",
+                        "Unpaid" to "$unpaidCount",
+                        "Payable" to Localization.formatMoney(unpaidTotal, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+            if (state.erp.supplierBills.isEmpty()) {
+                item { MineEmptyState("No supplier bills", "Tap + to register vendor invoices.", icon = Icons.Rounded.Description) }
+            } else {
+                items(state.erp.supplierBills, key = { it.billNumber }) { bill ->
+                    MineCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            MineCodeTag(bill.billNumber)
+                            MineStatusBadge(bill.status, if (bill.status == "PAID") StatusTone.POSITIVE else StatusTone.WARNING)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(bill.supplierName, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("${bill.category} · Due ${bill.dueDate}", style = MonoMetaStyle, color = c.textMuted)
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(Localization.formatMoney(bill.amountAfn, state.currency, state.erp.usdToAfn), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
+                            if (bill.status != "PAID" && state.permissions.canManageFinance) {
+                                MinePrimaryButton("Pay bill", onClick = { onPayBill(bill.billNumber, "MOBILE-SETTLED") })
+                            }
                         }
                     }
                 }
@@ -333,6 +443,7 @@ fun SupplierBillsScreen(
             var cat by remember { mutableStateOf("Fleet Spare Parts") }
             var amt by remember { mutableStateOf("") }
             var due by remember { mutableStateOf("2026-12-30") }
+            val amtVal = amt.toDoubleOrNull() ?: 0.0
             Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Add supplier bill", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 MineTextField(supplier, { supplier = it }, "Supplier name")
@@ -341,8 +452,9 @@ fun SupplierBillsScreen(
                 MineTextField(due, { due = it }, "Due date (YYYY-MM-DD)")
                 MinePrimaryButton(
                     text = s.save,
+                    enabled = supplier.isNotBlank() && amtVal > 0,
                     onClick = {
-                        onAddBill(supplier, cat, amt.toDoubleOrNull() ?: 0.0, due)
+                        onAddBill(supplier, cat, amtVal, due)
                         showAdd = false
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -360,6 +472,8 @@ fun GovernmentObligationsScreen(
 ) {
     val c = LocalMineColors.current
     val s = Localization.strings(state.lang)
+    val totalBudget = state.erp.governmentObligations.sumOf { it.budgetOrDueAfn }
+    val totalSpent = state.erp.governmentObligations.sumOf { it.paidOrSpentAfn }
 
     Column(Modifier.fillMaxSize().background(c.bgMain)) {
         ModuleDetailHeader(
@@ -368,34 +482,47 @@ fun GovernmentObligationsScreen(
             onBack = onBack,
         )
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.erp.governmentObligations, key = { it.obligationCode }) { ob ->
-                val pct = (ob.paidOrSpentAfn / ob.budgetOrDueAfn.coerceAtLeast(1.0)).toFloat()
-                val remaining = (ob.budgetOrDueAfn - ob.paidOrSpentAfn).coerceAtLeast(0.0)
-                MineCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(ob.obligationCode, style = MonoDataStyle, color = c.accent)
-                        MineStatusBadge(
-                            ob.status.replace('_', ' '),
-                            if (ob.status == "COMPLETED") StatusTone.POSITIVE else StatusTone.WARNING,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(ob.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text("${ob.ministryOrAgency} · Ref ${ob.referenceDoc}", style = MonoMetaStyle, color = c.textMuted)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Spent: ${Localization.formatMoney(ob.paidOrSpentAfn, state.currency, state.erp.usdToAfn)}", style = MonoMetaStyle, color = c.textSecondary)
-                        Text("Budget: ${Localization.formatMoney(ob.budgetOrDueAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    MineProgressBar(progress = pct)
-                    if (remaining > 0 && state.permissions.canManageFinance) {
-                        Spacer(Modifier.height(10.dp))
-                        MineSecondaryButton(
-                            text = "Record +100,000 AFN milestone",
-                            onClick = { onPayObligation(ob.obligationCode, minOf(100000.0, remaining)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+            item {
+                MineSummaryStrip(
+                    items = listOf(
+                        "Obligations" to "${state.erp.governmentObligations.size}",
+                        "Disbursed" to Localization.formatMoney(totalSpent, state.currency, state.erp.usdToAfn),
+                        "Committed" to Localization.formatMoney(totalBudget, state.currency, state.erp.usdToAfn),
+                    ),
+                )
+            }
+            if (state.erp.governmentObligations.isEmpty()) {
+                item { MineEmptyState("No MoMP obligations", "Concession rent and CSR commitments will appear here.", icon = Icons.Rounded.Gavel) }
+            } else {
+                items(state.erp.governmentObligations, key = { it.obligationCode }) { ob ->
+                    val pct = (ob.paidOrSpentAfn / ob.budgetOrDueAfn.coerceAtLeast(1.0)).toFloat()
+                    val remaining = (ob.budgetOrDueAfn - ob.paidOrSpentAfn).coerceAtLeast(0.0)
+                    MineCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            MineCodeTag(ob.obligationCode)
+                            MineStatusBadge(
+                                ob.status.replace('_', ' '),
+                                if (ob.status == "COMPLETED") StatusTone.POSITIVE else StatusTone.WARNING,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(ob.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text("${ob.ministryOrAgency} · Ref ${ob.referenceDoc}", style = MonoMetaStyle, color = c.textMuted)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Spent: ${Localization.formatMoney(ob.paidOrSpentAfn, state.currency, state.erp.usdToAfn)}", style = MonoMetaStyle, color = c.textSecondary)
+                            Text("Budget: ${Localization.formatMoney(ob.budgetOrDueAfn, state.currency, state.erp.usdToAfn)}", style = MonoDataStyle, color = c.textPrimary)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        MineProgressBar(progress = pct, color = if (pct >= 1f) c.positive else c.accent)
+                        if (remaining > 0 && state.permissions.canManageFinance) {
+                            Spacer(Modifier.height(10.dp))
+                            MineSecondaryButton(
+                                text = "Record +100,000 AFN milestone",
+                                onClick = { onPayObligation(ob.obligationCode, minOf(100000.0, remaining)) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

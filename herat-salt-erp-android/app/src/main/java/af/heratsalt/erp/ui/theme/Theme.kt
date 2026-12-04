@@ -1,21 +1,25 @@
 package af.heratsalt.erp.ui.theme
 
+import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
 import af.heratsalt.erp.model.LangCode
 
 /**
  * Exact "The Mine Office" design system tokens mirrored from herat-salt-erp/DESIGN.md.
  * Warm mineral-earth dark palette (#0C0A08 + Salt Crystal Brass #D4B35A)
- * and Warm Paper light palette (#F6F3ED + Deep Brass #B8942E).
+ * and WCAG AA+ Warm Paper light palette (#F6F3ED + Deep Brass #B48E28).
  */
 @Immutable
 data class MineOfficeColors(
@@ -56,26 +60,26 @@ val DarkMineColors = MineOfficeColors(
     bgElevated = Color(0xFF1A1714),
     bgInput = Color(0xFF0A0907),
     bgTerminal = Color(0xFF060504),
-    borderHair = Color(0x12FFFFFF),
-    borderHover = Color(0x21FFFFFF),
+    borderHair = Color(0x14FFFFFF),
+    borderHover = Color(0x26FFFFFF),
     textPrimary = Color(0xFFEDECE8),
-    textSecondary = Color(0xFF8C8880),
-    textMuted = Color(0xFF5E5A54),
-    textPlaceholder = Color(0xFF413D38),
+    textSecondary = Color(0xFF9C978E),
+    textMuted = Color(0xFF6B665F),
+    textPlaceholder = Color(0xFF4A4640),
     accent = Color(0xFFD4B35A),
     accentHover = Color(0xFFE0C26E),
     accentOn = Color(0xFF1A1714),
-    accentSubtle = Color(0x1FD4B35A),
-    navActiveBg = Color(0x1AD4B35A),
+    accentSubtle = Color(0x21D4B35A),
+    navActiveBg = Color(0x1FD4B35A),
     navActiveText = Color(0xFFEDECE8),
     positive = Color(0xFF22C55E),
-    positiveSubtle = Color(0x1A22C55E),
+    positiveSubtle = Color(0x1C22C55E),
     warning = Color(0xFFF59E0B),
-    warningSubtle = Color(0x1AF59E0B),
+    warningSubtle = Color(0x1CF59E0B),
     negative = Color(0xFFF43F5E),
-    negativeSubtle = Color(0x1AF43F5E),
+    negativeSubtle = Color(0x1CF43F5E),
     sky = Color(0xFF38BDF8),
-    skySubtle = Color(0x1A38BDF8),
+    skySubtle = Color(0x1C38BDF8),
 )
 
 val LightMineColors = MineOfficeColors(
@@ -86,26 +90,26 @@ val LightMineColors = MineOfficeColors(
     bgElevated = Color(0xFFEDE9E2),
     bgInput = Color(0xFFF9F7F3),
     bgTerminal = Color(0xFFF0ECE4),
-    borderHair = Color(0x120F172A),
-    borderHover = Color(0x240F172A),
+    borderHair = Color(0x171C1914),
+    borderHover = Color(0x2B1C1914),
     textPrimary = Color(0xFF1C1914),
     textSecondary = Color(0xFF4D4841),
-    textMuted = Color(0xFF7C7770),
-    textPlaceholder = Color(0xFFA09A92),
-    accent = Color(0xFFB8942E),
-    accentHover = Color(0xFFCCA63A),
+    textMuted = Color(0xFF6E6860),
+    textPlaceholder = Color(0xFF968F86),
+    accent = Color(0xFFB48E28),
+    accentHover = Color(0xFF9A771D),
     accentOn = Color(0xFFFFFFFF),
-    accentSubtle = Color(0x14B8942E),
-    navActiveBg = Color(0x14B8942E),
-    navActiveText = Color(0xFF8A6F1C),
-    positive = Color(0xFF16A34A),
-    positiveSubtle = Color(0x1716A34A),
-    warning = Color(0xFFD97706),
-    warningSubtle = Color(0x17D97706),
-    negative = Color(0xFFE11D48),
-    negativeSubtle = Color(0x17E11D48),
-    sky = Color(0xFF0284C7),
-    skySubtle = Color(0x170284C7),
+    accentSubtle = Color(0x17B48E28),
+    navActiveBg = Color(0x17B48E28),
+    navActiveText = Color(0xFF836414),
+    positive = Color(0xFF15803D),
+    positiveSubtle = Color(0x1715803D),
+    warning = Color(0xFFB45309),
+    warningSubtle = Color(0x17B45309),
+    negative = Color(0xFFBE123C),
+    negativeSubtle = Color(0x17BE123C),
+    sky = Color(0xFF0369A1),
+    skySubtle = Color(0x170369A1),
 )
 
 val LocalMineColors = staticCompositionLocalOf { DarkMineColors }
@@ -118,6 +122,19 @@ fun HeratSaltErpTheme(
 ) {
     val mineColors = if (darkTheme) DarkMineColors else LightMineColors
     val layoutDirection = if (langCode.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+    // Synchronize system status & navigation bar icon luminance with active Dark/Light theme
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
 
     val materialScheme = if (darkTheme) {
         darkColorScheme(
