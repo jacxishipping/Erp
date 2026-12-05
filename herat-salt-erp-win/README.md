@@ -23,3 +23,7 @@ To build a standalone single-file `.exe` for deployment to mine-site weighbridge
 ```powershell
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
+
+## CI Builds & Releases
+
+The **Build and Release Windows App** workflow runs Windows unit tests before packaging the app. Every `main` commit creates a versioned prerelease, and pushing a `v*` tag creates a stable release. Download either the self-contained `HeratSaltErp.exe` or `HeratSaltERP-windows-x64.zip`; no .NET installation is required on the target Windows 10/11 x64 PC. Workflow artifacts are also available from the completed GitHub Actions run.
