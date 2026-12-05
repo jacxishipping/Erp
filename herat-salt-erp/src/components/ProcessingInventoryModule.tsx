@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
+import { FormDialog } from "@/components/FormDialog";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { CheckCircle2, Factory, Package, Plus, Printer, Warehouse as WarehouseIcon } from "lucide-react";
@@ -123,6 +124,7 @@ export function ProcessingInventoryModule({
 
       {/* Guided New Batch Form */}
       {showForm && perms.canManageProcessing && (
+        <FormDialog title={t2.processing.newBatchBtn} closeLabel={t.weighbridge.close} onClose={() => setShowForm(false)}>
         <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter" fieldsetClassName="async-fields space-y-4">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span style={{ color: "var(--text-muted)" }}>{ux.forms.quickPresets}</span>
@@ -166,6 +168,7 @@ export function ProcessingInventoryModule({
             <button type="submit" className="btn btn-primary">{t2.processing.submitBatch}</button>
           </div>
         </AsyncForm>
+        </FormDialog>
       )}
 
       {/* Tab Panel: Dispatched Salt */}

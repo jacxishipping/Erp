@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AsyncForm } from "@/components/AsyncForm";
+import { FormDialog } from "@/components/FormDialog";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
@@ -129,6 +130,7 @@ export function HrHseModule({
 
       {/* Log HSE Form */}
       {showHseForm && perms.canLogHse && (
+        <FormDialog title={t2.hrHse.logIncidentBtn} closeLabel={t.weighbridge.close} onClose={() => setShowHseForm(false)}>
         <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter" fieldsetClassName="async-fields space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label={t2.hrHse.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.map((z) => <option key={z.id} value={z.code}>{z.code}</option>)}</select></Field>
@@ -159,6 +161,7 @@ export function HrHseModule({
             <button type="submit" className="btn btn-primary">{t2.hrHse.submitIncident}</button>
           </div>
         </AsyncForm>
+        </FormDialog>
       )}
 
       {/* Tab Panel: Workforce Payroll */}

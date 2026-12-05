@@ -28,6 +28,7 @@ import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, Sal
 import { TranslationDict } from "@/lib/i18n";
 import { EASY_UX } from "@/lib/easy-ux";
 import { assessWaybillVerification } from "@/lib/waybill-verification";
+import { FormDialog } from "@/components/FormDialog";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -311,6 +312,7 @@ export function WeighbridgeModule({
 
       {/* Guided 3-Step Ticket Wizard */}
       {showForm && perms.canCreateWeighbridge && (
+        <FormDialog title={t.weighbridge.newTicketBtn} closeLabel={t.weighbridge.close} onClose={() => setShowForm(false)}>
         <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
           {/* Stepper Bar */}
           <div className="space-y-2 pb-4" style={{ borderBottom: "1px solid var(--border-hair)" }}>
@@ -675,6 +677,7 @@ export function WeighbridgeModule({
             )}
           </div>
         </form>
+        </FormDialog>
       )}
 
       {/* Tickets Table */}

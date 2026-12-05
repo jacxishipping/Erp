@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
+import { FormDialog } from "@/components/FormDialog";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { Copy, Download, FileText, Landmark, Lock, MessageCircle, Plus, Printer, Wallet, X } from "lucide-react";
@@ -193,6 +194,7 @@ export function FinanceSalesModule({
 
       {/* Simple Guided Payment Form */}
       {showForm && perms.canManageFinance && (
+        <FormDialog title={t2.finance.newPaymentBtn} closeLabel={t.weighbridge.close} onClose={() => setShowForm(false)}>
         <AsyncForm onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter" fieldsetClassName="async-fields space-y-5">
           {/* Step 1: Plain-language Type Buttons */}
           <div className="flex flex-wrap gap-2">
@@ -325,6 +327,7 @@ export function FinanceSalesModule({
             <button type="submit" className="btn btn-primary">{t2.finance.recordPayment}</button>
           </div>
         </AsyncForm>
+        </FormDialog>
       )}
 
       {/* Tab Panel: Customer Cards */}

@@ -3,7 +3,7 @@
 import React, { useContext, useEffect, useRef } from "react";
 import { UiLanguage } from "@/components/AsyncForm";
 
-export function Dialog({ children, label, onClose, className = "", busy = false }: { children: React.ReactNode; label: string; onClose: () => void; className?: string; busy?: boolean }) {
+export function Dialog({ children, label, onClose, className = "", busy = false, style }: { children: React.ReactNode; label: string; onClose: () => void; className?: string; busy?: boolean; style?: React.CSSProperties }) {
   const lang = useContext(UiLanguage);
   const dir = lang === "en" ? "ltr" : "rtl";
   const ref = useRef<HTMLDialogElement>(null);
@@ -20,7 +20,7 @@ export function Dialog({ children, label, onClose, className = "", busy = false 
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, []);
-  return <dialog ref={ref} dir={dir} lang={lang} aria-label={label} className={`erp-dialog ${className}`} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={ref} dir={dir} lang={lang} aria-label={label} className={`erp-dialog ${className}`} style={style} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     {children}
   </dialog>;
 }

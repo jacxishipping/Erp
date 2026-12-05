@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { ZoneFormModal } from "@/components/ZoneFormModal";
+import { FormDialog } from "@/components/FormDialog";
 import { ChevronDown, ChevronUp, Fuel, Mountain, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import {
   ExtractionLog,
@@ -223,6 +224,7 @@ export function ExtractionModule({
 
       {/* Simplified Quick Extraction Form */}
       {showForm && perms.canCreateExtractionLog && (
+        <FormDialog title={t.extraction.logExtractionBtn} closeLabel={t.weighbridge.close} onClose={() => setShowForm(false)}>
         <AsyncForm onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter" fieldsetClassName="async-fields space-y-5">
           {/* 1. Pick Quarry Zone visually */}
           <div className="space-y-2">
@@ -392,6 +394,7 @@ export function ExtractionModule({
             </button>
           </div>
         </AsyncForm>
+        </FormDialog>
       )}
 
       {/* Tab Panel: Zone Quota Cards */}
