@@ -43,6 +43,7 @@ export async function PATCH(request: Request) {
     const message = await runOperation(actor, {
       action: "invoice-payment",
       invoiceId: body.invoiceId,
+      operationId: body.operationId,
       paymentAfn: Number(body.paymentAfn),
       method: body.method,
       reference: body.reference || body.hawalaCode || body.bankRef,

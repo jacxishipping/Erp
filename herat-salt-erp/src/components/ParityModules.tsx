@@ -244,7 +244,7 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
           String(row.quantityMt),
           money(row.totalAfn),
           <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.parity.statuses[row.status] || row.status}</span>,
-          canFinance ? <button key="cn" type="button" className="btn py-1 px-2 text-xs" onClick={async () => onRun("credit-note", { invoiceId: row.invoiceNumber, amountAfn: row.totalAfn, reason: "Invoice credit note" })}>{t2.parity.sales.creditNote}</button> : null,
+          canFinance ? <button key="cn" type="button" className="btn py-1 px-2 text-xs" onClick={async () => onRun("credit-note", { invoiceId: row.invoiceNumber, amountAfn: row.status === "PAID" ? row.totalAfn : Math.max(0, row.totalAfn - row.paidAfn), reason: "Invoice credit note" })}>{t2.parity.sales.creditNote}</button> : null,
         ])}
       />
     </Page>

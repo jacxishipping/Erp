@@ -313,7 +313,7 @@ async function pullDesktopModules(store: ErpServerState) {
        ORDER BY c.code`
     ),
     pool.query(
-      `SELECT e.entry_number, e.entry_date, e.memo,
+      `SELECT e.entry_number, e.reversal_of, e.entry_date, e.memo,
               d.account_code AS debit_code, c.account_code AS credit_code, d.debit_afn AS amount
        FROM journal_entries e
        JOIN LATERAL (
@@ -365,6 +365,7 @@ async function pullDesktopModules(store: ErpServerState) {
     }));
   store.journals = journals.rows.map((row) => ({
     entryNumber: String(row.entry_number),
+    reversalOf: row.reversal_of ? String(row.reversal_of) : undefined,
     entryDate: new Date(String(row.entry_date)).toISOString(),
     memo: String(row.memo || ""),
     debitAccountCode: String(row.debit_code),
@@ -882,11 +883,11 @@ export async function pushStore(store: ErpServerState, runner?: PgQueryRunner, c
 
   for (const journal of store.journals) {
     const saved = await queryRunner.query(
-      `INSERT INTO journal_entries (entry_number, entry_date, memo, posted_by)
-       VALUES ($1,$2,$3,$4::uuid)
-       ON CONFLICT (entry_number) DO UPDATE SET entry_date = EXCLUDED.entry_date, memo = EXCLUDED.memo
+      `INSERT INTO journal_entries (entry_number, reversal_of, entry_date, memo, posted_by)
+       VALUES ($1,$2,$3,$4,$5::uuid)
+       ON CONFLICT (entry_number) DO UPDATE SET reversal_of = EXCLUDED.reversal_of, entry_date = EXCLUDED.entry_date, memo = EXCLUDED.memo
        RETURNING id`,
-      [journal.entryNumber, journal.entryDate, journal.memo, actor]
+      [journal.entryNumber, journal.reversalOf || null, journal.entryDate, journal.memo, actor]
     );
     const journalId = saved.rows[0]?.id;
     if (!journalId) throw new Error(`Unable to restore journal ${journal.entryNumber}.`);

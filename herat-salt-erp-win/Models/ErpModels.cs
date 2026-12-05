@@ -466,4 +466,12 @@ public sealed class ErpLocalSnapshot
     public List<MineExpense> MineExpenses { get; set; } = new();
     public List<GovernmentObligation> GovernmentObligations { get; set; } = new();
     public List<AuditLogEntry> AuditLogs { get; set; } = new();
+    public List<PendingOperation> PendingOperations { get; set; } = new();
+}
+
+public sealed class PendingOperation
+{
+    public string OperationId { get; set; } = Guid.NewGuid().ToString();
+    public string Action { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
 }

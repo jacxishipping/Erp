@@ -222,6 +222,7 @@ export interface Phase2Dict {
     netMt: string;
     value: string;
     shrinkageSummary: string;
+    saleDispatch: string;
   };
   finance: {
     title: string;
@@ -550,6 +551,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       netMt: "Net MT",
       value: "Value",
       shrinkageSummary: "Shrinkage @ {warehouse}",
+      saleDispatch: "Sale dispatch @ {warehouse}",
     },
     finance: {
       title: "Sales, Multi-Currency Hawala Ledger & MoMP Royalties",
@@ -609,6 +611,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         PAID: "Paid",
         ISSUED: "Issued",
         PARTIAL: "Partially paid",
+        CREDITED: "Credited",
       },
     },
     reports: {
@@ -742,6 +745,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       },
       statuses: {
         ACTIVE: "Active",
+        CREDITED: "Credited",
         PENDING: "Pending",
         FILED: "Filed",
         PAID: "Paid",
@@ -973,6 +977,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       netMt: "Net MT",
       value: "Value",
       shrinkageSummary: "Shrinkage @ {warehouse}",
+      saleDispatch: "Sale dispatch @ {warehouse}",
     },
     finance: {
       title: "فروش، دفتر حواله دوارزی و حق‌الامتیاز وزارت معادن",
@@ -1032,6 +1037,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         PAID: "Paid",
         ISSUED: "Issued",
         PARTIAL: "Partially paid",
+        CREDITED: "Credited",
       },
     },
     reports: {
@@ -1165,6 +1171,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       },
       statuses: {
         ACTIVE: "Active",
+        CREDITED: "Credited",
         PENDING: "Pending",
         FILED: "Filed",
         PAID: "Paid",
@@ -1396,6 +1403,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       netMt: "Net MT",
       value: "Value",
       shrinkageSummary: "Shrinkage @ {warehouse}",
+      saleDispatch: "Sale dispatch @ {warehouse}",
     },
     finance: {
       title: "پلور، دوه اسعاري حواله او د کانونو وزارت حق‌الامتیاز",
@@ -1455,6 +1463,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         PAID: "Paid",
         ISSUED: "Issued",
         PARTIAL: "Partially paid",
+        CREDITED: "Credited",
       },
     },
     reports: {
@@ -1588,6 +1597,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       },
       statuses: {
         ACTIVE: "Active",
+        CREDITED: "Credited",
         PENDING: "Pending",
         FILED: "Filed",
         PAID: "Paid",

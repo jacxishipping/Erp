@@ -498,18 +498,18 @@ export function ErpShell() {
     await responsePayload(res, t.shell.feedback.inventoryTransferFailed); await loadErpState(); showToast(t.shell.feedback.inventoryTransferRecorded);
   }
 
-  async function handleCreateFinancialEntry(entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string }) {
+  async function handleCreateFinancialEntry(entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string; clientSyncId: string }) {
     const res = await fetch("/api/v1/finance", { method: "POST", headers: authHeaders(), body: JSON.stringify({ entry, actorRole: role }) });
     await responsePayload(res, t.shell.feedback.financialEntrySaveFailed); await loadErpState(); showToast(t.shell.feedback.settlementPosted);
   }
 
   async function handleUpdateRoyaltyStatus(royaltyId: string, status: "FILED" | "PAID") {
-    const res = await fetch("/api/v1/finance", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ royaltyId, status, actorName: operatorLabel || "Operator", actorRole: role }) });
+    const res = await fetch("/api/v1/finance", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ operationId: crypto.randomUUID(), royaltyId, status, actorName: operatorLabel || "Operator", actorRole: role }) });
     await responsePayload(res, t.shell.feedback.royaltyStatusUpdateFailed); await loadErpState(); showToast(formatTranslationTemplate(t.shell.feedback.royaltyMarked, { status }));
   }
 
   async function handleRecordInvoicePayment(invoiceId: string, paymentAfn: number) {
-    const res = await fetch("/api/v1/contracts", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ invoiceId, paymentAfn, actorName: operatorLabel || "Operator", actorRole: role }) });
+    const res = await fetch("/api/v1/contracts", { method: "PATCH", headers: authHeaders(), body: JSON.stringify({ operationId: crypto.randomUUID(), invoiceId, paymentAfn, method: "CASH", actorName: operatorLabel || "Operator", actorRole: role }) });
     await responsePayload(res, t.shell.feedback.invoicePaymentSaveFailed); await loadErpState(); showToast(t.shell.feedback.invoiceSettled);
   }
 
@@ -597,7 +597,8 @@ export function ErpShell() {
   }, [authHeaders, loadErpState, showToast, lang]);
 
   async function runOperation(action: string, body: Record<string, unknown>) {
-    const res = await fetch("/api/v1/operations", { method: "POST", headers: authHeaders(), body: JSON.stringify({ action, ...body }) });
+    const operationId = crypto.randomUUID();
+    const res = await fetch("/api/v1/operations", { method: "POST", headers: authHeaders(), body: JSON.stringify({ action, operationId, ...body }) });
     const data = await responsePayload(res, t.shell.feedback.saveFailed);
     showToast(typeof data.message === "string" ? data.message : t.shell.feedback.saved);
     await loadErpState();
@@ -1250,6 +1251,7 @@ export function ErpShell() {
               onCreateEntry={handleCreateFinancialEntry}
               onUpdateRoyaltyStatus={handleUpdateRoyaltyStatus}
               onRecordInvoicePayment={handleRecordInvoicePayment}
+              onCreditNote={(invoiceId, amountAfn) => runOperation("credit-note", { invoiceId, amountAfn, reason: "Invoice credit note", method: "CASH" })}
               onExportCsv={handleExportWorkbook}
             />
           )}

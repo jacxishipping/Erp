@@ -272,7 +272,13 @@ export function ProcessingInventoryModule({
             <div key={trf.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="code-tag">{trf.transferCode}</span>
-                <span className="font-medium">{trf.type === "TRANSFER" ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}` : formatTranslationTemplate(t2.processing.shrinkageSummary, { warehouse: trf.fromWarehouseCode })}</span>
+                <span className="font-medium">
+                  {trf.type === "TRANSFER"
+                    ? `${trf.fromWarehouseCode} → ${trf.toWarehouseCode}`
+                    : trf.type === "SALE_DISPATCH"
+                    ? formatTranslationTemplate(t2.processing.saleDispatch, { warehouse: trf.fromWarehouseCode })
+                    : formatTranslationTemplate(t2.processing.shrinkageSummary, { warehouse: trf.fromWarehouseCode })}
+                </span>
                 <span style={{ color: "var(--text-muted)" }}>({t.grades[trf.saltGrade]}) · {trf.reason}</span>
               </div>
               <div className="flex items-center gap-2">

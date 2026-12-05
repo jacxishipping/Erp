@@ -178,6 +178,17 @@ public sealed class ErpDataService
             WriteSqlite(snapshot);
     }
 
+    public void SaveLocal(ErpLocalSnapshot snapshot)
+    {
+        PostgresLedger.EnsureIds(snapshot);
+        WriteSqlite(snapshot);
+    }
+
+    public void MergeFromPostgres(ErpLocalSnapshot snapshot)
+    {
+        _postgres.MergeInto(snapshot);
+    }
+
     public void SaveLocalPreferences(ErpLocalSnapshot snapshot)
     {
         snapshot.Settings ??= new AppSettings();
@@ -323,7 +334,7 @@ public sealed class ErpDataService
         return new OperatorSession(payload.Token, payload.User.FullName, role);
     }
 
-    public async Task<(bool Success, string? Error)> SettleInvoiceAsync(string apiBaseUrl, string invoiceId, double amountAfn, string method, string reference)
+    public async Task<(bool Success, string? Error)> SettleInvoiceAsync(string apiBaseUrl, string operationId, string invoiceId, double amountAfn, string method, string reference)
     {
         var token = ReadJwtTokenDpapi();
         if (string.IsNullOrWhiteSpace(token)) return (false, "Sign in against the API before settling invoices.");
@@ -331,7 +342,7 @@ public sealed class ErpDataService
         {
             using var request = new HttpRequestMessage(HttpMethod.Patch, $"{apiBaseUrl.TrimEnd('/')}/api/v1/contracts");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Content = JsonContent.Create(new { invoiceId, paymentAfn = amountAfn, method, reference });
+            request.Content = JsonContent.Create(new { operationId, invoiceId, paymentAfn = amountAfn, method, reference });
             var response = await _http.SendAsync(request);
             if (response.IsSuccessStatusCode) return (true, null);
             var detail = await response.Content.ReadAsStringAsync();
@@ -341,6 +352,40 @@ public sealed class ErpDataService
         {
             return (false, $"Invoice settlement API unavailable: {ex.Message}");
         }
+    }
+
+    public async Task<(bool Success, string? Error)> RunOperationAsync(string apiBaseUrl, string payloadJson)
+    {
+        var token = ReadJwtTokenDpapi();
+        if (string.IsNullOrWhiteSpace(token)) return (false, "Sign in against the API before posting financial operations.");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{apiBaseUrl.TrimEnd('/')}/api/v1/operations");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+            var response = await _http.SendAsync(request);
+            if (response.IsSuccessStatusCode) return (true, null);
+            var detail = await response.Content.ReadAsStringAsync();
+            return (false, $"Operation rejected ({(int)response.StatusCode}): {detail}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Operation API unavailable: {ex.Message}");
+        }
+    }
+
+    public async Task<(int Count, string? Error)> SyncPendingOperationsAsync(ErpLocalSnapshot snapshot, string apiBaseUrl)
+    {
+        int synced = 0;
+        foreach (var item in snapshot.PendingOperations.ToList())
+        {
+            var result = await RunOperationAsync(apiBaseUrl, item.PayloadJson);
+            if (!result.Success) return (synced, result.Error);
+            snapshot.PendingOperations.RemoveAll(pending => pending.OperationId == item.OperationId);
+            synced++;
+        }
+        SaveLocal(snapshot);
+        return (synced, null);
     }
 
     public async Task<(int Count, string? Error)> SyncPendingRecordsAsync(ErpLocalSnapshot snapshot, string apiBaseUrl)

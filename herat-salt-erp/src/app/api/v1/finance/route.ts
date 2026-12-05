@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const message = await runOperation(actor, { action: "financial-entry", entry: body.entry });
+    const message = await runOperation(actor, { action: "financial-entry", operationId: body.entry?.clientSyncId, entry: body.entry });
     await flushPgPush();
     return NextResponse.json({ ok: true, message }, { status: 201 });
   } catch (err) {
@@ -40,7 +40,7 @@ export async function PATCH(request: Request) {
     const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const message = await runOperation(actor, { action: "royalty-status", royaltyId: body.royaltyId, status: body.status });
+    const message = await runOperation(actor, { action: "royalty-status", operationId: body.operationId, royaltyId: body.royaltyId, status: body.status });
     await flushPgPush();
     return NextResponse.json({ ok: true, message });
   } catch (err) {

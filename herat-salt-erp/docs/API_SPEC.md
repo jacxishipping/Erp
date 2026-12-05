@@ -31,6 +31,8 @@ All endpoints require `Authorization: Bearer <JWT>` and enforce RBAC middleware.
 - `POST /api/v1/finance/payments` — Record `CASH`, `BANK_TRANSFER`, or `HAWALA` (`hawala_saraf_name`, `hawala_code`) payment.
 
 `PATCH /api/v1/contracts` settles an invoice atomically with `invoiceId`, `paymentAfn`, `method`, and `reference`. Overpayments are rejected. `POST /api/v1/operations` also supports `reverse-journal` and `credit-note` for non-destructive corrections.
+
+All mutating financial requests should send a unique UUID `operationId` (or `clientSyncId` for finance entries). Replays return the original result without duplicating ledger entries. `GET /api/v1/finance/reconciliation` returns accounting integrity checks.
 - `GET /api/v1/compliance/momp-royalties` — Calculate accrued MoMP royalties per MT extracted/exported (Islam Qala / Torghundi).
 
 ## 6. Module E & F: HR/HSE & Executive Analytics

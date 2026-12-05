@@ -370,7 +370,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         WeighbridgeTickets.Count(t => t.SyncState == "PENDING_SYNC") +
         ExtractionLogs.Count(e => e.SyncState == "PENDING_SYNC") +
         AttendanceRecords.Count(a => a.SyncState == "PENDING_SYNC") +
-        HseIncidents.Count(h => h.SyncState == "PENDING_SYNC");
+        HseIncidents.Count(h => h.SyncState == "PENDING_SYNC") +
+        _snapshot.PendingOperations.Count;
     public bool HasPendingSync => PendingSyncCount > 0;
 
     // Weighbridge Search & Filter
@@ -817,7 +818,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         LogFleetBreakdownCommand = new RelayCommand(p => UpdateFleet(p as FleetAsset, true));
         LogProcessingBatchCommand = new RelayCommand(_ => LogProcessingBatch());
         RecordTransferCommand = new RelayCommand(_ => RecordTransfer());
-        CreateSaleOrderCommand = new RelayCommand(_ => CreateSaleOrder());
+        CreateSaleOrderCommand = new RelayCommand(async _ => await CreateSaleOrder());
         AddCustomerCommand = new RelayCommand(_ => AddCustomer());
         AddContractCommand = new RelayCommand(_ => AddContract());
         AddSupplierBillCommand = new RelayCommand(_ => AddSupplierBill());
@@ -1031,28 +1032,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         WeighbridgeTickets.Insert(0, ticket);
         _snapshot.WeighbridgeTickets.Insert(0, ticket);
 
-        // Auto-generate linked Invoice for outbound dispatches
-        if (TicketDirection == "OUTBOUND_DISPATCH")
-        {
-            var inv = new InvoiceRecord
-            {
-                InvoiceNumber = $"INV-2026-{883 + Invoices.Count}",
-                TicketNumber = ticketNo,
-                CustomerName = ticket.CounterpartyName,
-                QuantityMt = Math.Round(netKg / 1000.0, 2),
-                TotalAfn = Math.Round((netKg / 1000.0) * TicketPriceAfn, 0),
-                PaidAfn = 0,
-                Status = "ISSUED"
-            };
-            Invoices.Insert(0, inv);
-            _snapshot.Invoices.Insert(0, inv);
-            PostDoubleEntry("1200", "4000", inv.TotalAfn, $"Kanta Dispatch {ticketNo} ({inv.QuantityMt:F2} MT {TicketSaltGrade})");
-        }
-
         AddAudit("weighbridge_tickets", ticketNo, "INSERT", $"Issued {netKg / 1000.0:F2} MT ({TicketSaltGrade}) for {ticket.TruckPlate}");
         ApplyTicketFilter();
         PersistAndRefresh();
-        ShowToast(IsOfflineMode ? $"Queued {ticketNo} offline" : $"Issued {ticketNo} + Invoice");
+        ShowToast(IsOfflineMode ? $"Queued {ticketNo} offline" : $"Issued {ticketNo}");
     }
 
     private void RequestTicketVoid(WeighbridgeTicket? ticket)
@@ -1184,7 +1167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var remaining = inv.BalanceAfn;
         if (!IsOfflineMode)
         {
-            var result = await _dataService.SettleInvoiceAsync(SettingsSyncUrl, inv.InvoiceNumber, remaining, "HAWALA", inv.InvoiceNumber);
+            var result = await _dataService.SettleInvoiceAsync(SettingsSyncUrl, Guid.NewGuid().ToString(), inv.InvoiceNumber, remaining, "HAWALA", inv.InvoiceNumber);
             if (!result.Success)
             {
                 ShowToast(result.Error ?? "Invoice settlement failed.");
@@ -1286,16 +1269,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task SyncOfflineQueueAsync()
     {
         var (count, error) = await _dataService.SyncPendingRecordsAsync(_snapshot, SettingsSyncUrl);
+        var (operationCount, operationError) = await _dataService.SyncPendingOperationsAsync(_snapshot, SettingsSyncUrl);
         if (error is not null)
         {
             ShowToast(error);
             return;
         }
-        if (count > 0)
+        if (count + operationCount > 0)
         {
             ApplyTicketFilter();
             RefreshKpis();
-            ShowToast($"Reconciled {count} offline record(s)");
+            ShowToast($"Reconciled {count + operationCount} offline record(s)");
         }
     }
 
@@ -1605,57 +1589,48 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private void CreateSaleOrder()
+    private async Task CreateSaleOrder()
     {
-        if (SaleQtyMt <= 0 || SalePriceAfn <= 0) { ShowToast("Enter valid tonnage & rate."); return; }
-        var totalAfn = Math.Round(SaleQtyMt * SalePriceAfn, 0);
-        var invNo = $"INV-2026-{883 + Invoices.Count}";
-        var inv = new InvoiceRecord
+        if (SaleQtyMt <= 0 || SalePriceAfn <= 0 || string.IsNullOrWhiteSpace(SaleCustomer))
         {
-            InvoiceNumber = invNo,
-            TicketNumber = "SPOT-SALE",
-            CustomerName = SaleCustomer.Trim(),
-            QuantityMt = SaleQtyMt,
-            TotalAfn = totalAfn,
-            PaidAfn = SalePaymentMethod == "CASH" ? totalAfn : 0,
-            Status = SalePaymentMethod == "CASH" ? "PAID" : "ISSUED"
-        };
-        Invoices.Insert(0, inv);
-        _snapshot.Invoices.Insert(0, inv);
-
-        var cust = Customers.FirstOrDefault(c => c.CompanyName.Equals(SaleCustomer.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (cust is not null && inv.Status != "PAID")
-        {
-            cust.OutstandingAfn += totalAfn;
+            ShowToast("Enter buyer, tonnage, and rate.");
+            return;
         }
-
-        var ctr = Contracts.FirstOrDefault(c => c.CustomerName.Equals(SaleCustomer.Trim(), StringComparison.OrdinalIgnoreCase) && c.SaltGrade == SaleSaltGrade);
-        if (ctr is not null)
+        var operationId = Guid.NewGuid().ToString();
+        var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
-            ctr.DeliveredMt = Math.Round(ctr.DeliveredMt + SaleQtyMt, 1);
-        }
-
-        if (SalePaymentMethod == "CASH")
+            ["action"] = "sale",
+            ["operationId"] = operationId,
+            ["customerName"] = SaleCustomer.Trim(),
+            ["saltGrade"] = SaleSaltGrade,
+            ["quantityMt"] = SaleQtyMt,
+            ["unitPriceAfn"] = SalePriceAfn,
+            ["payment"] = SalePaymentMethod,
+            ["ticketNumber"] = "DIRECT-SALE"
+        });
+        if (IsOfflineMode)
         {
-            var fin = new FinancialEntry
+            _snapshot.PendingOperations.Add(new PendingOperation
             {
-                EntryType = "RECEIVABLE_PAYMENT",
-                Counterparty = SaleCustomer.Trim(),
-                Currency = "AFN",
-                Amount = totalAfn,
-                LockedUsdToAfn = UsdToAfn,
-                Method = "CASH",
-                Reference = invNo
-            };
-            FinancialLedger.Insert(0, fin);
-            _snapshot.FinancialLedger.Insert(0, fin);
+                OperationId = operationId,
+                Action = "sale",
+                PayloadJson = payload
+            });
+            _dataService.SaveLocal(_snapshot);
+            RefreshKpis();
+            ShowToast("Sale queued for unified accounting sync");
+            return;
         }
-
-        var debitAcc = SalePaymentMethod == "CASH" ? "1000" : "1200";
-        PostDoubleEntry(debitAcc, "4000", totalAfn, $"Salt Sale {invNo} — {SaleQtyMt} MT {SaleSaltGrade} to {SaleCustomer}");
-        AddAudit("sales_orders", invNo, "INSERT", $"Sold {SaleQtyMt} MT ({SaleSaltGrade}) to {SaleCustomer} — {FormatMoney(totalAfn)} ({SalePaymentMethod})");
-        PersistAndRefresh();
-        ShowToast($"Sale {invNo} created ({FormatMoney(totalAfn)})");
+        var result = await _dataService.RunOperationAsync(SettingsSyncUrl, payload);
+        if (!result.Success)
+        {
+            ShowToast(result.Error ?? "Sale could not be posted.");
+            return;
+        }
+        _dataService.MergeFromPostgres(_snapshot);
+        _dataService.SaveLocal(_snapshot);
+        RefreshKpis();
+        ShowToast("Sale posted through unified accounting");
     }
 
     private void ApplyJournalFilter()

@@ -279,7 +279,7 @@ export const ADMIN_ENTITY_SPECS: Record<AdminEntity, AdminEntitySpec> = {
       { name: "quantityMt", label: "Quantity (MT)", type: "number", step: "0.1", required: true },
       { name: "totalAfn", label: "Total (AFN)", type: "number", step: "10", required: true },
       { name: "paidAfn", label: "Paid (AFN)", type: "number", step: "10" },
-      { name: "status", label: "Status", type: "select", options: ["ISSUED", "PARTIAL", "PAID"], required: true },
+      { name: "status", label: "Status", type: "select", options: ["ISSUED", "PARTIAL", "PAID", "CREDITED"], required: true },
     ],
   },
   financialLedger: {
