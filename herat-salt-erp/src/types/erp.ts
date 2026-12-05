@@ -148,7 +148,7 @@ export interface WarehouseStockItem {
 export interface InventoryTransfer {
   id: string;
   transferCode: string;
-  type: "TRANSFER" | "SHRINKAGE_ADJUSTMENT";
+  type: "TRANSFER" | "SHRINKAGE_ADJUSTMENT" | "SALE_DISPATCH";
   fromWarehouseCode: string;
   toWarehouseCode?: string;
   saltGrade: SaltGrade;
@@ -213,12 +213,13 @@ export interface InvoiceRecord {
 export interface FinancialEntry {
   id: string;
   clientSyncId?: string;
-  entryType: "RECEIVABLE_PAYMENT" | "SUPPLIER_BILL" | "ROYALTY_PAYMENT" | "MINE_EXPENSE" | "PAYROLL_SALARY";
+  entryType: "RECEIVABLE_PAYMENT" | "SUPPLIER_BILL" | "ROYALTY_PAYMENT" | "MINE_EXPENSE" | "PAYROLL_SALARY" | "GOVERNMENT_PAYMENT" | "PAYROLL_ADVANCE" | "CREDIT_NOTE";
   counterparty: string;
   currency: CurrencyCode;
   amount: number;
   lockedUsdToAfn: number;
   amountAfnEquiv: number;
+  invoiceId?: string;
   method: "CASH" | "BANK_TRANSFER" | "HAWALA";
   hawalaSarafName?: string;
   hawalaCode?: string;

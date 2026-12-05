@@ -269,6 +269,10 @@ export interface Phase2Dict {
     dispatchValue: string;
     buyerBalances: string;
     financialReports: string;
+    billedRevenue: string;
+    collectedCash: string;
+    creditNotes: string;
+    netRevenue: string;
     dispatchedByBuyer: string;
     financialReportsByCategory: string;
     reportLines: string;
@@ -306,6 +310,7 @@ export interface Phase2Dict {
       lineTotal: string;
       balanceDue: string;
       recordSale: string;
+      creditNote: string;
       invoice: string;
       total: string;
       status: string;
@@ -365,6 +370,7 @@ export interface Phase2Dict {
       amountAfn: string;
       memo: string;
       postJournal: string;
+      reverseJournal: string;
       assets: string;
       liabilities: string;
       equity: string;
@@ -593,6 +599,9 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ROYALTY_PAYMENT: "MoMP Royalty Payment",
         MINE_EXPENSE: "Mine Expense",
         PAYROLL_SALARY: "Payroll Salary",
+        GOVERNMENT_PAYMENT: "Government payment",
+        PAYROLL_ADVANCE: "Payroll advance",
+        CREDIT_NOTE: "Credit note",
       },
       statuses: {
         PENDING: "Pending",
@@ -610,6 +619,10 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       dispatchValue: "Dispatch value",
       buyerBalances: "Buyer balances",
       financialReports: "Financial reports",
+      billedRevenue: "Billed revenue",
+      collectedCash: "Collected cash",
+      creditNotes: "Credit notes",
+      netRevenue: "Net revenue",
       dispatchedByBuyer: "Dispatched salt by buyer",
       financialReportsByCategory: "Financial reports by category",
       reportLines: "Report lines",
@@ -662,6 +675,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         lineTotal: "Line total",
         balanceDue: "Balance due",
         recordSale: "Record sale",
+      creditNote: "Credit note",
         invoice: "Invoice",
         total: "Total",
         status: "Status",
@@ -768,6 +782,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         amountAfn: "Amount AFN",
         memo: "Memo",
         postJournal: "Post journal",
+      reverseJournal: "Reverse",
         assets: "Assets",
         liabilities: "Liabilities",
         equity: "Equity",
@@ -1007,6 +1022,9 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ROYALTY_PAYMENT: "MoMP Royalty Payment",
         MINE_EXPENSE: "Mine Expense",
         PAYROLL_SALARY: "Payroll Salary",
+        GOVERNMENT_PAYMENT: "Government payment",
+        PAYROLL_ADVANCE: "Payroll advance",
+        CREDIT_NOTE: "Credit note",
       },
       statuses: {
         PENDING: "Pending",
@@ -1024,6 +1042,10 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       dispatchValue: "Dispatch value",
       buyerBalances: "Buyer balances",
       financialReports: "Financial reports",
+      billedRevenue: "Billed revenue",
+      collectedCash: "Collected cash",
+      creditNotes: "Credit notes",
+      netRevenue: "Net revenue",
       dispatchedByBuyer: "Dispatched salt by buyer",
       financialReportsByCategory: "Financial reports by category",
       reportLines: "Report lines",
@@ -1076,6 +1098,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         lineTotal: "Line total",
         balanceDue: "Balance due",
         recordSale: "Record sale",
+      creditNote: "Credit note",
         invoice: "Invoice",
         total: "Total",
         status: "Status",
@@ -1182,6 +1205,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         amountAfn: "Amount AFN",
         memo: "Memo",
         postJournal: "Post journal",
+      reverseJournal: "Reverse",
         assets: "Assets",
         liabilities: "Liabilities",
         equity: "Equity",
@@ -1421,6 +1445,9 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         ROYALTY_PAYMENT: "MoMP Royalty Payment",
         MINE_EXPENSE: "Mine Expense",
         PAYROLL_SALARY: "Payroll Salary",
+        GOVERNMENT_PAYMENT: "Government payment",
+        PAYROLL_ADVANCE: "Payroll advance",
+        CREDIT_NOTE: "Credit note",
       },
       statuses: {
         PENDING: "Pending",
@@ -1438,6 +1465,10 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
       dispatchValue: "Dispatch value",
       buyerBalances: "Buyer balances",
       financialReports: "Financial reports",
+      billedRevenue: "Billed revenue",
+      collectedCash: "Collected cash",
+      creditNotes: "Credit notes",
+      netRevenue: "Net revenue",
       dispatchedByBuyer: "Dispatched salt by buyer",
       financialReportsByCategory: "Financial reports by category",
       reportLines: "Report lines",
@@ -1490,6 +1521,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         lineTotal: "Line total",
         balanceDue: "Balance due",
         recordSale: "Record sale",
+      creditNote: "Credit note",
         invoice: "Invoice",
         total: "Total",
         status: "Status",
@@ -1596,6 +1628,7 @@ export const PHASE2_TRANSLATIONS: Record<LangCode, Phase2Dict> = {
         amountAfn: "Amount AFN",
         memo: "Memo",
         postJournal: "Post journal",
+      reverseJournal: "Reverse",
         assets: "Assets",
         liabilities: "Liabilities",
         equity: "Equity",

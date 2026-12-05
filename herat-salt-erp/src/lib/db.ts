@@ -455,6 +455,7 @@ export async function persistFinancialEntryPg(
     | "hawalaCode"
     | "bankRef"
     | "clientSyncId"
+    | "invoiceId"
   >,
   operatorEmail: string,
   runner?: PgQueryRunner
@@ -463,12 +464,13 @@ export async function persistFinancialEntryPg(
   const operatorId = await lookupUserId(operatorEmail, pool);
   await pool.query(
     `INSERT INTO financial_ledger (
-      client_sync_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
+      client_sync_id, invoice_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
       method, hawala_saraf_name, hawala_code, bank_ref, recorded_by
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    ) VALUES ($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
     ON CONFLICT (client_sync_id) DO NOTHING`,
     [
       entry.clientSyncId || null,
+      entry.invoiceId || null,
       entry.entryType,
       entry.counterparty,
       entry.currency,

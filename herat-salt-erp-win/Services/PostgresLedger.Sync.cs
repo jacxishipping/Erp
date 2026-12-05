@@ -298,12 +298,13 @@ public sealed partial class PostgresLedger
                 Sql(conn,
                     """
                     INSERT INTO financial_ledger (
-                      client_sync_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
+                      client_sync_id, invoice_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
                       method, hawala_code, bank_ref, recorded_by
-                    ) VALUES (@id,@type,@who,@cur::currency_code,@amt,@fx,@afn,@method::payment_method,@hawala,@bank,@user)
+                    ) VALUES (@id,(SELECT id FROM invoices WHERE invoice_number = @invoice),@type,@who,@cur::currency_code,@amt,@fx,@afn,@method::payment_method,@hawala,@bank,@user)
                     ON CONFLICT (client_sync_id) DO NOTHING
                     """,
                     ("id", Guid.Parse(entry.ClientSyncId)), ("type", entry.EntryType), ("who", entry.Counterparty),
+                    ("invoice", string.IsNullOrWhiteSpace(entry.InvoiceId) ? DBNull.Value : entry.InvoiceId),
                     ("cur", entry.Currency), ("amt", (decimal)entry.Amount), ("fx", (decimal)entry.LockedUsdToAfn),
                     ("afn", (decimal)entry.AmountAfnEquiv), ("method", entry.Method is "CASH" or "BANK_TRANSFER" or "HAWALA" ? entry.Method : "CASH"),
                     ("hawala", entry.Method == "HAWALA" ? reference : DBNull.Value),

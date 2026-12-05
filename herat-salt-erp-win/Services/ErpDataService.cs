@@ -323,6 +323,26 @@ public sealed class ErpDataService
         return new OperatorSession(payload.Token, payload.User.FullName, role);
     }
 
+    public async Task<(bool Success, string? Error)> SettleInvoiceAsync(string apiBaseUrl, string invoiceId, double amountAfn, string method, string reference)
+    {
+        var token = ReadJwtTokenDpapi();
+        if (string.IsNullOrWhiteSpace(token)) return (false, "Sign in against the API before settling invoices.");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, $"{apiBaseUrl.TrimEnd('/')}/api/v1/contracts");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = JsonContent.Create(new { invoiceId, paymentAfn = amountAfn, method, reference });
+            var response = await _http.SendAsync(request);
+            if (response.IsSuccessStatusCode) return (true, null);
+            var detail = await response.Content.ReadAsStringAsync();
+            return (false, $"Invoice settlement rejected ({(int)response.StatusCode}): {detail}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Invoice settlement API unavailable: {ex.Message}");
+        }
+    }
+
     public async Task<(int Count, string? Error)> SyncPendingRecordsAsync(ErpLocalSnapshot snapshot, string apiBaseUrl)
     {
         var pendingTickets = snapshot.WeighbridgeTickets.Where(t => t.SyncState == "PENDING_SYNC").ToList();

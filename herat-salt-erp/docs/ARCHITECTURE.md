@@ -47,6 +47,13 @@ flowchart TB
 - Full JSON backups restore application collections in one PostgreSQL transaction. Partial backups use transactional merge semantics. Immutable audit history, existing password hashes, and warehouse identities referenced by the inventory ledger are preserved; newly imported operators start with disabled credentials.
 - Waybills use a shared JSON payload (`tkt`, `plate`, `netKg`, `hash`). Synced tickets carry a full 64-character HMAC-SHA256 seal. `OFFLINE-*` markers are local pending identifiers, not proof of authenticity; Android and web verification require an exact ticket, plate, weight, and seal match before reporting a verified QR.
 
+### Financial Consistency
+
+- Invoice settlement is one transaction: the invoice is locked, overpayment is rejected, `financial_ledger.invoice_id` is written, customer receivables are updated, and the payment method determines the balanced cash/bank/Hawala journal.
+- Sales validate ticket ownership and uniqueness, ticket quantity, buyer credit limits, active contract ceilings, and available stock. Stock deductions create `SALE_DISPATCH` transfer records in the same transaction.
+- Deferred PostgreSQL triggers reject unbalanced journals at commit. Invoice paid ranges/statuses and one invoice per weighbridge ticket are also constrained. Financial edits use `reverse-journal` and `credit-note` operations instead of destructive admin updates.
+- Reports distinguish dispatch value, billed revenue, collected cash, credit notes, outstanding receivables, and cash outflows. Shift figures use the `Asia/Kabul` calendar day and include government payments and payroll advances.
+
 ## 3. Anti-Fraud Weighbridge (Kanta) Flow
 
 ```mermaid

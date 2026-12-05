@@ -4,9 +4,9 @@ import {
   addContractServer,
   ensureStoreHydrated,
   erpStore,
-  recordInvoicePaymentServer,
 } from "@/lib/server-store";
 import { flushPgPush } from "@/lib/pg-mirror";
+import { runOperation } from "@/lib/operations-store";
 
 export async function GET(request: Request) {
   try {
@@ -40,9 +40,16 @@ export async function PATCH(request: Request) {
     const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const invoice = recordInvoicePaymentServer(body.invoiceId, Number(body.paymentAfn), actor);
+    const message = await runOperation(actor, {
+      action: "invoice-payment",
+      invoiceId: body.invoiceId,
+      paymentAfn: Number(body.paymentAfn),
+      method: body.method,
+      reference: body.reference || body.hawalaCode || body.bankRef,
+    });
     await flushPgPush();
-    return NextResponse.json({ invoice });
+    const invoice = erpStore.invoices.find((item) => item.id === body.invoiceId || item.invoiceNumber === body.invoiceId);
+    return NextResponse.json({ invoice, message });
   } catch (err) {
     return jsonError(err, "Invoice payment failed");
   }

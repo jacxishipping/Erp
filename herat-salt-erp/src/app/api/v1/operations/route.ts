@@ -14,6 +14,11 @@ const FINANCE = new Set([
   "journal",
   "gov",
   "gov-pay",
+  "invoice-payment",
+  "financial-entry",
+  "royalty-status",
+  "reverse-journal",
+  "credit-note",
 ]);
 const PROCESS = new Set(["qc"]);
 const INVENTORY = new Set(["consumable", "consumable-adjust"]);

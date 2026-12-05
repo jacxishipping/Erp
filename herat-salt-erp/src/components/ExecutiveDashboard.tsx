@@ -36,10 +36,10 @@ import {
   ExtractionLog,
   FinancialEntry,
   FleetAsset,
-  MineExpense,
   MineZone,
   ProcessingBatch,
   SupplierBill,
+  MompRoyaltyAssessment,
   UserRole,
   WeighbridgeTicket,
 } from "@/types/erp";
@@ -55,6 +55,7 @@ import {
   formatShiftSummaryText,
   ShiftSummaryData,
 } from "@/lib/export-reports";
+import { mineDate } from "@/lib/dashboard";
 
 interface ExecutiveDashboardProps {
   t: TranslationDict;
@@ -72,9 +73,9 @@ interface ExecutiveDashboardProps {
   supplierBills?: SupplierBill[];
   fleetAssets?: FleetAsset[];
   financialLedger?: FinancialEntry[];
-  mineExpenses?: MineExpense[];
   lang: "en" | "fa" | "ps";
   royaltyRateAfnPerMt?: number;
+  mompRoyalties?: MompRoyaltyAssessment[];
   onQuickAction?: (tab: ActiveTab, openForm?: boolean) => void;
   onToast?: (msg: string) => void;
   onSaveZone?: (zone: Partial<MineZone>) => Promise<void>;
@@ -97,9 +98,9 @@ export function ExecutiveDashboard({
   supplierBills = [],
   fleetAssets = [],
   financialLedger = [],
-  mineExpenses = [],
   lang,
   royaltyRateAfnPerMt = 350,
+  mompRoyalties = [],
   onQuickAction,
   onToast,
   onSaveZone,
@@ -115,16 +116,20 @@ export function ExecutiveDashboard({
   const perms = ROLE_PERMISSIONS[role];
   const activeZones = zones.filter((z) => z.isActive !== false);
   const canManageZones = role === "MINE_OWNER" && Boolean(onSaveZone);
-  const totalExtractedToday = extractionLogs.reduce((acc, log) => acc + log.rawTonnageMt, 0);
-  const totalFuelToday = extractionLogs.reduce((acc, log) => acc + log.fuelUsedL, 0);
+  const today = mineDate(new Date());
+  const todayExtractions = extractionLogs.filter((log) => mineDate(log.logDate) === today);
+  const todayBatches = processingBatches.filter((batch) => mineDate(batch.processedAt) === today);
+  const totalExtractedToday = todayExtractions.reduce((acc, log) => acc + log.rawTonnageMt, 0);
+  const totalFuelToday = todayExtractions.reduce((acc, log) => acc + log.fuelUsedL, 0);
   const fuelPerMt = totalExtractedToday > 0 ? totalFuelToday / totalExtractedToday : 0;
   const activeOutboundTickets = tickets.filter((tk) => tk.status === "ACTIVE" && tk.direction === "OUTBOUND_DISPATCH");
-  const totalDispatchedMt = activeOutboundTickets.reduce((acc, tk) => acc + tk.netWeightKg / 1000, 0);
-  const totalRevenueAfn = activeOutboundTickets.reduce((acc, tk) => acc + (tk.netWeightKg / 1000) * tk.unitPriceAfnPerMt, 0);
-  const processedTodayMt = processingBatches.reduce((acc, b) => acc + b.outputTonnageMt, 0);
+  const todayTickets = activeOutboundTickets.filter((ticket) => mineDate(ticket.weighOutAt) === today);
+  const totalDispatchedMt = todayTickets.reduce((acc, tk) => acc + tk.netWeightKg / 1000, 0);
+  const totalRevenueAfn = todayTickets.reduce((acc, tk) => acc + (tk.netWeightKg / 1000) * tk.unitPriceAfnPerMt, 0);
+  const processedTodayMt = todayBatches.reduce((acc, b) => acc + b.outputTonnageMt, 0);
   const intakeTotalMt = processingBatches.reduce((acc, b) => acc + b.intakeTonnageMt, 0);
   const recoveryPct = intakeTotalMt > 0 ? Math.min(100, (processedTodayMt / intakeTotalMt) * 100) : 0;
-  const pendingMompRoyaltyAfn = totalExtractedToday * royaltyRateAfnPerMt;
+  const pendingMompRoyaltyAfn = mompRoyalties.filter((item) => item.status !== "PAID").reduce((sum, item) => sum + item.totalRoyaltyAfn, 0);
   const maxChartVal = Math.max(...weeklySeries.map((d) => Math.max(d.extractedMt, d.processedMt, d.dispatchedMt)), 100);
   const halfChartVal = Math.round(maxChartVal / 2);
 
@@ -189,11 +194,14 @@ export function ExecutiveDashboard({
 
   // End-of-shift summary calculations
   const collectedAfn = financialLedger
-    .filter((f) => f.entryType === "RECEIVABLE_PAYMENT")
+    .filter((f) => f.entryType === "RECEIVABLE_PAYMENT" && mineDate(f.recordedAt) === today)
     .reduce((sum, f) => sum + f.amountAfnEquiv, 0);
-  const expensesAfn = mineExpenses.reduce((sum, e) => sum + e.amountAfn, 0);
+  const expenseTypes = new Set(["SUPPLIER_BILL", "ROYALTY_PAYMENT", "MINE_EXPENSE", "PAYROLL_SALARY", "PAYROLL_ADVANCE", "GOVERNMENT_PAYMENT"]);
+  const expensesAfn = financialLedger
+    .filter((entry) => expenseTypes.has(entry.entryType) && mineDate(entry.recordedAt) === today)
+    .reduce((sum, entry) => sum + entry.amountAfnEquiv, 0);
   const shiftSummary: ShiftSummaryData = {
-    date: new Date().toISOString().slice(0, 10),
+    date: today,
     extractedMt: totalExtractedToday,
     processedMt: processedTodayMt,
     dispatchedMt: totalDispatchedMt,

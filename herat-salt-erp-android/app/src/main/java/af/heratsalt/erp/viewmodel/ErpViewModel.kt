@@ -858,6 +858,8 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             pendingPayload = mapOf(
                 "invoiceId" to target.invoiceNumber,
                 "paymentAfn" to amountAfn,
+                "method" to method,
+                "reference" to hawalaRef,
             ),
         ) { erp ->
             erp.copy(
@@ -1313,6 +1315,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
                 "action" to "pay-bill",
                 "billNumber" to billNumber,
                 "paymentRef" to cleanRef,
+                "paymentAccountCode" to "1000",
             ),
         ) { erp ->
             erp.copy(

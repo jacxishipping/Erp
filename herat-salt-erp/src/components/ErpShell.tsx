@@ -498,7 +498,7 @@ export function ErpShell() {
     await responsePayload(res, t.shell.feedback.inventoryTransferFailed); await loadErpState(); showToast(t.shell.feedback.inventoryTransferRecorded);
   }
 
-  async function handleCreateFinancialEntry(entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">) {
+  async function handleCreateFinancialEntry(entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string }) {
     const res = await fetch("/api/v1/finance", { method: "POST", headers: authHeaders(), body: JSON.stringify({ entry, actorRole: role }) });
     await responsePayload(res, t.shell.feedback.financialEntrySaveFailed); await loadErpState(); showToast(t.shell.feedback.settlementPosted);
   }
@@ -1176,7 +1176,7 @@ export function ErpShell() {
               supplierBills={supplierBills}
               fleetAssets={fleetAssets}
               financialLedger={financialLedger}
-              mineExpenses={mineExpenses}
+              mompRoyalties={mompRoyalties}
               royaltyRateAfnPerMt={appSettings.mompRoyaltyRateAfnPerMt}
               onQuickAction={(tab, openForm) => navigateTo(tab, Boolean(openForm))}
               onToast={showToast}
@@ -1225,7 +1225,7 @@ export function ErpShell() {
             <SettingsModule t={t} t2={t2} role={role} lang={lang} onLanguageChange={setLang} loadSettings={loadSettings} saveSettings={saveSettings} onChanged={loadErpState} onDownloadBackup={handleDownloadJsonBackup} onRestoreBackup={handleRestoreJsonBackup} onExportExcel={handleExportWorkbook} dataRevision={dataRevision} />
           )}
           {role && activeTab === "reports" && (
-            <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} />
+            <ReportsModule t={t} t2={t2} role={role} tickets={tickets} customers={customers} mineExpenses={mineExpenses} invoices={invoices} financialLedger={financialLedger} />
           )}
           {role && perms && isParityTab(activeTab) && (
             <ParityPage t={t} t2={t2} tab={activeTab} canFinance={perms.canManageFinance} canProcess={perms.canManageProcessing} canInventory={perms.canManageInventory} canExport={perms.canCreateWeighbridge || perms.canManageFinance} customers={customers} contracts={contracts} invoices={invoices} tickets={tickets} zones={zones} glAccounts={glAccounts} journals={journals} supplierBills={supplierBills} qcLabTests={qcLabTests} exportShipments={exportShipments} consumables={consumables} governmentObligations={governmentObligations} mineExpenses={mineExpenses} onRun={runOperation} />

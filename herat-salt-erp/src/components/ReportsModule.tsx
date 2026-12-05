@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import { Lock } from "lucide-react";
-import { CustomerAccount, MineExpense, UserRole, WeighbridgeTicket } from "@/types/erp";
+import { CustomerAccount, FinancialEntry, InvoiceRecord, MineExpense, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
 import { formatNumber } from "@/lib/currency";
@@ -12,16 +12,17 @@ import { ROLE_PERMISSIONS } from "@/lib/rbac";
 interface ReportsModuleProps {
   t: TranslationDict; t2: Phase2Dict; role: UserRole;
   tickets: WeighbridgeTicket[]; customers: CustomerAccount[]; mineExpenses: MineExpense[];
+  invoices: InvoiceRecord[]; financialLedger: FinancialEntry[];
 }
 
-export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }: ReportsModuleProps) {
+export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses, invoices = [], financialLedger = [] }: ReportsModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
   const [activeSection, setActiveSection] = useState<"buyers" | "categories" | "lines">("buyers");
 
   const sales = useMemo(() => {
     const rows = new Map<string, { buyer: string; loads: number; netKg: number; valueAfn: number }>();
     for (const ticket of tickets) {
-      if (ticket.status === "VOIDED") continue;
+      if (ticket.status === "VOIDED" || ticket.direction !== "OUTBOUND_DISPATCH") continue;
       const buyer = ticket.counterpartyName || t2.reports.unknownBuyer;
       const row = rows.get(buyer) || { buyer, loads: 0, netKg: 0, valueAfn: 0 };
       row.loads += 1; row.netKg += ticket.netWeightKg; row.valueAfn += (ticket.netWeightKg / 1000) * ticket.unitPriceAfnPerMt;
@@ -56,6 +57,9 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
   const dispatchedAfn = sales.reduce((sum, row) => sum + row.valueAfn, 0);
   const outstandingAfn = customers.reduce((sum, row) => sum + row.outstandingAfn, 0);
   const expenseAfn = mineExpenses.reduce((sum, row) => sum + row.amountAfn, 0);
+  const billedAfn = invoices.reduce((sum, invoice) => sum + invoice.totalAfn, 0);
+  const collectedAfn = financialLedger.filter((entry) => entry.entryType === "RECEIVABLE_PAYMENT").reduce((sum, entry) => sum + entry.amountAfnEquiv, 0);
+  const creditNotesAfn = financialLedger.filter((entry) => entry.entryType === "CREDIT_NOTE").reduce((sum, entry) => sum + entry.amountAfnEquiv, 0);
 
   return (
     <div className="space-y-6 anim-enter print-inventory-report">
@@ -71,6 +75,10 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
         <Summary label={t2.reports.dispatchValue} value={`${formatNumber(dispatchedAfn, 0)} ؋`} accent />
         <Summary label={t2.reports.buyerBalances} value={`${formatNumber(outstandingAfn, 0)} ؋`} />
         <Summary label={t2.reports.financialReports} value={`${formatNumber(expenseAfn, 0)} ؋`} />
+        <Summary label={t2.reports.billedRevenue} value={`${formatNumber(billedAfn, 0)} ؋`} />
+        <Summary label={t2.reports.collectedCash} value={`${formatNumber(collectedAfn, 0)} ؋`} />
+        <Summary label={t2.reports.creditNotes} value={`${formatNumber(creditNotesAfn, 0)} ؋`} />
+        <Summary label={t2.reports.netRevenue} value={`${formatNumber(billedAfn - creditNotesAfn, 0)} ؋`} />
       </div>
 
       {/* Section Sub-Tabs */}

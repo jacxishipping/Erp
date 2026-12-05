@@ -189,7 +189,7 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
   const [payment, setPayment] = useState("CASH");
   const [hawalaRef, setHawalaRef] = useState("");
   const [ticketNumber, setTicketNumber] = useState("");
-  const openTickets = tickets.filter((tk) => tk.status === "ACTIVE");
+  const openTickets = tickets.filter((tk) => tk.status === "ACTIVE" && !invoices.some((invoice) => invoice.ticketNumber === tk.ticketNumber));
   const buyer = customers.find((item) => item.companyName === customerName);
   const total = (Number(quantityMt) || 0) * (Number(unitPriceAfn) || 0);
   function priceFor(name: string, grade: string) {
@@ -233,17 +233,18 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
         <button type="submit" className="btn btn-primary self-end">{t2.parity.sales.recordSale}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
-        adminEntity="invoices"
         rowKeys={invoices.slice(0, 40).map((row) => row.invoiceNumber)}
         emptyText={t2.parity.common.noRecordsYet}
         numericColumns={[2, 3]}
-        headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status]}
+        actionColumns={[5]}
+        headers={[t2.parity.sales.invoice, t2.parity.sales.buyer, t2.parity.sales.tons, t2.parity.sales.total, t2.parity.sales.status, ""]}
         rows={invoices.slice(0, 40).map((row) => [
           <span key="inv" className="mono font-medium">{row.invoiceNumber}</span>,
           row.customerName,
           String(row.quantityMt),
           money(row.totalAfn),
           <span key="s" className={row.status === "PAID" ? "status-dot green" : "status-dot amber"}>{t2.parity.statuses[row.status] || row.status}</span>,
+          canFinance ? <button key="cn" type="button" className="btn py-1 px-2 text-xs" onClick={async () => onRun("credit-note", { invoiceId: row.invoiceNumber, amountAfn: row.totalAfn, reason: "Invoice credit note" })}>{t2.parity.sales.creditNote}</button> : null,
         ])}
       />
     </Page>
@@ -554,17 +555,18 @@ function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityP
       </div>
       <div className={activeSection === "journals" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "journals"}>
         <Rows
-          adminEntity="journals"
           rowKeys={journals.slice(0, 40).map((row) => row.entryNumber)}
           emptyText={t2.parity.common.noRecordsYet}
           numericColumns={[3]}
-          headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]}
+          actionColumns={[5]}
+          headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn, ""]}
           rows={journals.slice(0, 40).map((row) => [
             <span key="j" className="mono font-medium">{row.entryNumber}</span>,
             <span key="d" className="mono">{row.debitAccountCode}</span>,
             <span key="c" className="mono">{row.creditAccountCode}</span>,
             money(row.amountAfn),
             row.memo,
+            canFinance ? <button key="rev" type="button" className="btn py-1 px-2 text-xs" onClick={async () => onRun("reverse-journal", { entryNumber: row.entryNumber })}>{t2.parity.accounting.reverseJournal}</button> : null,
           ])}
         />
       </div>

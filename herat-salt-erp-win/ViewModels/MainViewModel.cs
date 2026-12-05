@@ -1178,14 +1178,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ShowToast($"Posted {FinAmount} {FinCurrency} to ledger");
     }
 
-    private void SettleInvoice(InvoiceRecord? inv)
+    private async void SettleInvoice(InvoiceRecord? inv)
     {
         if (inv is null || !CanViewFinancials || inv.Status == "PAID") return;
         var remaining = inv.BalanceAfn;
+        if (!IsOfflineMode)
+        {
+            var result = await _dataService.SettleInvoiceAsync(SettingsSyncUrl, inv.InvoiceNumber, remaining, "HAWALA", inv.InvoiceNumber);
+            if (!result.Success)
+            {
+                ShowToast(result.Error ?? "Invoice settlement failed.");
+                return;
+            }
+        }
         inv.PaidAfn = inv.TotalAfn;
         inv.Status = "PAID";
-        if (remaining > 0)
+        var customer = Customers.FirstOrDefault(c => c.CompanyName.Equals(inv.CustomerName, StringComparison.OrdinalIgnoreCase));
+        if (customer is not null) customer.OutstandingAfn = Math.Max(0, customer.OutstandingAfn - remaining);
+        if (IsOfflineMode && remaining > 0)
+        {
             PostDoubleEntry("1020", "1200", remaining, $"Invoice settlement {inv.InvoiceNumber} ({inv.CustomerName})");
+            var payment = new FinancialEntry
+            {
+                EntryType = "RECEIVABLE_PAYMENT", Counterparty = inv.CustomerName, Currency = "AFN",
+                Amount = remaining, LockedUsdToAfn = UsdToAfn, Method = "HAWALA",
+                Reference = inv.InvoiceNumber, InvoiceId = inv.InvoiceNumber, ClientSyncId = Guid.NewGuid().ToString()
+            };
+            FinancialLedger.Insert(0, payment);
+            _snapshot.FinancialLedger.Insert(0, payment);
+        }
         AddAudit("invoices", inv.InvoiceNumber, "STATUS_UPDATE", $"Settled full balance on {inv.InvoiceNumber}");
         PersistAndRefresh();
         ShowToast($"Invoice {inv.InvoiceNumber} marked PAID");
@@ -1197,7 +1218,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var wasPaid = royalty.Status == "PAID";
         royalty.Status = status;
         if (status == "PAID" && !wasPaid && royalty.TotalRoyaltyAfn > 0)
+        {
             PostDoubleEntry("2100", "1010", royalty.TotalRoyaltyAfn, $"MoMP Royalty paid — {royalty.PeriodLabel} ({royalty.CustomsBorderRef})");
+            var payment = new FinancialEntry
+            {
+                EntryType = "ROYALTY_PAYMENT", Counterparty = "Ministry of Mines and Petroleum", Currency = "AFN",
+                Amount = royalty.TotalRoyaltyAfn, LockedUsdToAfn = UsdToAfn, Method = "BANK_TRANSFER",
+                Reference = royalty.CustomsBorderRef, ClientSyncId = Guid.NewGuid().ToString()
+            };
+            FinancialLedger.Insert(0, payment);
+            _snapshot.FinancialLedger.Insert(0, payment);
+        }
         AddAudit("momp_royalties", royalty.CustomsBorderRef, "STATUS_UPDATE", $"Marked {royalty.PeriodLabel} {status}");
         PersistAndRefresh();
         ShowToast($"MoMP Royalty marked {status}");

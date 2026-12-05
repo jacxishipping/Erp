@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { assertPermission, jsonError, requireActor } from "@/lib/api-auth";
 import {
-  addFinancialEntryServer,
   ensureStoreHydrated,
   erpStore,
-  updateRoyaltyStatusServer,
 } from "@/lib/server-store";
 import { flushPgPush } from "@/lib/pg-mirror";
+import { runOperation } from "@/lib/operations-store";
 
 export async function GET(request: Request) {
   try {
@@ -28,9 +27,9 @@ export async function POST(request: Request) {
     const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const entry = await addFinancialEntryServer(body.entry, actor);
+    const message = await runOperation(actor, { action: "financial-entry", entry: body.entry });
     await flushPgPush();
-    return NextResponse.json({ entry }, { status: 201 });
+    return NextResponse.json({ ok: true, message }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Finance entry failed");
   }
@@ -41,9 +40,9 @@ export async function PATCH(request: Request) {
     const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
-    const royalty = updateRoyaltyStatusServer(body.royaltyId, body.status, actor);
+    const message = await runOperation(actor, { action: "royalty-status", royaltyId: body.royaltyId, status: body.status });
     await flushPgPush();
-    return NextResponse.json({ royalty });
+    return NextResponse.json({ ok: true, message });
   } catch (err) {
     return jsonError(err, "Royalty update failed");
   }

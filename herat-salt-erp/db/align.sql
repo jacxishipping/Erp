@@ -42,6 +42,25 @@ ALTER TABLE customers
 ALTER TABLE invoices
   ADD COLUMN IF NOT EXISTS paid_afn NUMERIC(16, 2) NOT NULL DEFAULT 0;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_invoice_paid_range') THEN
+    ALTER TABLE invoices ADD CONSTRAINT chk_invoice_paid_range CHECK (paid_afn >= 0 AND paid_afn <= subtotal_amount);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_invoice_status') THEN
+    ALTER TABLE invoices ADD CONSTRAINT chk_invoice_status CHECK (
+      (status = 'ISSUED' AND paid_afn = 0) OR
+      (status = 'PARTIAL' AND paid_afn > 0 AND paid_afn < subtotal_amount) OR
+      (status = 'PAID' AND paid_afn = subtotal_amount) OR
+      status = 'VOIDED'
+    );
+  END IF;
+END
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoice_weighbridge_ticket
+  ON invoices(ticket_id) WHERE ticket_id IS NOT NULL;
+
 ALTER TABLE employees
   ADD COLUMN IF NOT EXISTS site_zone VARCHAR(20),
   ADD COLUMN IF NOT EXISTS days_worked INTEGER NOT NULL DEFAULT 0,
@@ -253,6 +272,47 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION fn_check_journal_balance()
+RETURNS TRIGGER AS $$
+DECLARE
+  target_journal UUID;
+  debits NUMERIC;
+  credits NUMERIC;
+BEGIN
+  IF TG_TABLE_NAME = 'journal_entries' THEN
+    target_journal := COALESCE(NEW.id, OLD.id);
+  ELSE
+    target_journal := COALESCE(NEW.journal_id, OLD.journal_id);
+  END IF;
+
+  IF target_journal IS NULL OR NOT EXISTS (SELECT 1 FROM journal_entries WHERE id = target_journal) THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT COALESCE(SUM(debit_afn), 0), COALESCE(SUM(credit_afn), 0)
+  INTO debits, credits
+  FROM journal_lines
+  WHERE journal_id = target_journal;
+
+  IF debits <= 0 OR debits <> credits THEN
+    RAISE EXCEPTION 'Unbalanced journal %: debits %, credits %', target_journal, debits, credits;
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_journal_lines_balanced ON journal_lines;
+CREATE CONSTRAINT TRIGGER trg_journal_lines_balanced
+  AFTER INSERT OR UPDATE OR DELETE ON journal_lines
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION fn_check_journal_balance();
+
+DROP TRIGGER IF EXISTS trg_journal_entries_balanced ON journal_entries;
+CREATE CONSTRAINT TRIGGER trg_journal_entries_balanced
+  AFTER INSERT OR UPDATE OR DELETE ON journal_entries
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION fn_check_journal_balance();
 
 GRANT ALL ON ALL TABLES IN SCHEMA public TO erp_admin;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO erp_admin;

@@ -40,6 +40,13 @@ function requireAdmin(actor: StoreActor) {
   }
 }
 
+function assertMutableEntity(entity: AdminEntity) {
+  if (entity === "invoices") throw new Error("Invoices are immutable. Use the credit-note operation instead.");
+  if (entity === "financialLedger" || entity === "journals") {
+    throw new Error("Financial records are immutable. Post a reversing journal instead.");
+  }
+}
+
 function str(val: unknown, fallback = ""): string {
   const s = String(val ?? fallback).trim();
   return s.slice(0, 500);
@@ -148,6 +155,7 @@ export async function updateAdminRecord(
   const entity: AdminEntity = entityRaw;
   const key = str(keyRaw);
   if (!key) throw new Error("Record key is required.");
+  assertMutableEntity(entity);
 
   switch (entity) {
     case "zones": {
@@ -987,6 +995,7 @@ export async function deleteAdminRecord(
   const entity: AdminEntity = entityRaw;
   const key = str(keyRaw);
   if (!key) throw new Error("Record key is required.");
+  assertMutableEntity(entity);
 
   switch (entity) {
     case "zones": {
@@ -1230,6 +1239,9 @@ export async function deleteAdminRecord(
     }
 
     case "glAccounts": {
+      if (erpStore.journals.some((entry) => entry.debitAccountCode === key || entry.creditAccountCode === key) || erpStore.mineExpenses.some((entry) => entry.paymentAccountCode === key)) {
+        throw new Error("This GL account is referenced by financial records and cannot be deleted.");
+      }
       const idx = erpStore.glAccounts.findIndex((a) => a.code === key);
       if (idx === -1) throw new Error("GL account not found.");
       const acc = erpStore.glAccounts[idx];

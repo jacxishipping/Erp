@@ -29,6 +29,8 @@ All endpoints require `Authorization: Bearer <JWT>` and enforce RBAC middleware.
 - `GET /api/v1/finance/exchange-rate/today` — Get/lock daily `USD -> AFN` rate.
 - `POST /api/v1/finance/invoices` — Create AFN or USD invoice linked to weighbridge ticket with locked FX rate.
 - `POST /api/v1/finance/payments` — Record `CASH`, `BANK_TRANSFER`, or `HAWALA` (`hawala_saraf_name`, `hawala_code`) payment.
+
+`PATCH /api/v1/contracts` settles an invoice atomically with `invoiceId`, `paymentAfn`, `method`, and `reference`. Overpayments are rejected. `POST /api/v1/operations` also supports `reverse-journal` and `credit-note` for non-destructive corrections.
 - `GET /api/v1/compliance/momp-royalties` — Calculate accrued MoMP royalties per MT extracted/exported (Islam Qala / Torghundi).
 
 ## 6. Module E & F: HR/HSE & Executive Analytics

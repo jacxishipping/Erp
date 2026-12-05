@@ -38,7 +38,7 @@ interface FinanceSalesModuleProps {
   mompRoyalties: MompRoyaltyAssessment[];
   initialOpenForm?: boolean;
   onToast?: (msg: string) => void;
-  onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt">) => Promise<void>;
+  onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string }) => Promise<void>;
   onUpdateRoyaltyStatus: (royaltyId: string, status: "FILED" | "PAID") => Promise<void>;
   onRecordInvoicePayment?: (invoiceId: string, paymentAfn: number) => Promise<void>;
   onExportCsv: () => void;
@@ -69,6 +69,7 @@ export function FinanceSalesModule({
   const [showForm, setShowForm] = useState(Boolean(initialOpenForm && perms.canManageFinance));
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerAccount | null>(null);
   const [entryType, setEntryType] = useState<FinancialEntry["entryType"]>("RECEIVABLE_PAYMENT");
+  const [sourceId, setSourceId] = useState("");
   const [counterparty, setCounterparty] = useState(customers[0]?.companyName || "");
   const [entryCurrency, setEntryCurrency] = useState<CurrencyCode>("AFN");
   const [amount, setAmount] = useState<string>("");
@@ -116,10 +117,13 @@ export function FinanceSalesModule({
       hawalaSarafName: method === "HAWALA" ? hawalaSarafName.trim() : undefined,
       hawalaCode: method === "HAWALA" ? hawalaCode.trim() : undefined,
       bankRef: method === "BANK_TRANSFER" ? bankRef.trim() : undefined,
+      billNumber: entryType === "SUPPLIER_BILL" ? sourceId.trim() : undefined,
+      royaltyId: entryType === "ROYALTY_PAYMENT" ? sourceId.trim() : undefined,
       recordedBy: t.roles[role],
     });
     setShowForm(false);
     setAmount("");
+    setSourceId("");
     setHawalaCode("");
     setBankRef("");
   }
@@ -206,13 +210,26 @@ export function FinanceSalesModule({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setEntryType(item.id)}
+                onClick={() => { setEntryType(item.id); setSourceId(""); }}
                 className={`chip py-1.5 px-3 ${entryType === item.id ? "active" : ""}`}
               >
                 {item.label}
               </button>
             ))}
           </div>
+
+          {entryType !== "RECEIVABLE_PAYMENT" && (
+            <Field label={entryType === "SUPPLIER_BILL" ? "Supplier bill number" : "Royalty period"}>
+              {entryType === "ROYALTY_PAYMENT" ? (
+                <select required value={sourceId} onChange={(event) => setSourceId(event.target.value)} className="field w-full">
+                  <option value="">Select royalty assessment</option>
+                  {mompRoyalties.filter((item) => item.status !== "PAID").map((item) => <option key={item.id} value={item.periodLabel}>{item.periodLabel}</option>)}
+                </select>
+              ) : (
+                <input required value={sourceId} onChange={(event) => setSourceId(event.target.value)} className="field w-full" placeholder="AP-2026-0001" />
+              )}
+            </Field>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Field label={t2.finance.counterparty}>
@@ -575,7 +592,7 @@ function BuyerStatementDrawer({
 }) {
   const totalMt = tickets.reduce((s, tk) => s + tk.netWeightKg / 1000, 0);
   const totalBilled = invoices.reduce((s, inv) => s + inv.totalAfn, 0);
-  const totalPaid = payments.reduce((s, p) => s + p.amountAfnEquiv, 0);
+  const totalPaid = payments.filter((payment) => payment.entryType === "RECEIVABLE_PAYMENT").reduce((s, p) => s + p.amountAfnEquiv, 0);
   const shareText = formatBuyerStatementText({
     customer,
     tickets,

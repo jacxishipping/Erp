@@ -84,6 +84,11 @@ async function executeOperation(actor: StoreActor, body: Record<string, unknown>
     else if (action === "advance") message = await laborAdvance(client, userId, body);
     else if (action === "pay-salary") message = await paySalary(client, userId, body);
     else if (action === "pay-all") message = await payAll(client, userId);
+    else if (action === "invoice-payment") message = await receiveInvoicePayment(client, userId, body);
+    else if (action === "financial-entry") message = await postFinancialEntry(client, userId, body);
+    else if (action === "royalty-status") message = await updateRoyaltyStatus(client, userId, body);
+    else if (action === "reverse-journal") message = await reverseJournal(client, userId, body);
+    else if (action === "credit-note") message = await issueCreditNote(client, userId, body);
     else throw new Error("Unknown operation.");
 
     if (message === undefined) throw new Error("Unknown operation.");
@@ -99,6 +104,169 @@ async function executeOperation(actor: StoreActor, body: Record<string, unknown>
   }
 }
 
+async function issueCreditNote(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  const invoiceId = text(body.invoiceId || body.invoiceNumber);
+  const amount = positive(body.amountAfn, "Credit note amount");
+  const reason = text(body.reason);
+  const result = await pool.query(
+    `SELECT i.id, i.subtotal_amount, i.paid_afn, c.id AS customer_id, c.code, c.company_name, c.outstanding_afn
+     FROM invoices i JOIN customers c ON c.id = i.customer_id
+     WHERE i.invoice_number = $1 OR i.id::text = $1
+     FOR UPDATE`,
+    [invoiceId]
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("Invoice not found.");
+  const previousCredits = erpStore.financialLedger
+    .filter((entry) => entry.entryType === "CREDIT_NOTE" && entry.invoiceId === String(row.id))
+    .reduce((sum, entry) => sum + entry.amountAfnEquiv, 0);
+  if (previousCredits + amount > numberOf(row.subtotal_amount)) {
+    throw new Error("Credit notes cannot exceed the original invoice total.");
+  }
+  const fullyPaid = numberOf(row.paid_afn) >= numberOf(row.subtotal_amount);
+  const openReceivable = Math.max(0, numberOf(row.subtotal_amount) - numberOf(row.paid_afn));
+  if (!fullyPaid && amount > openReceivable) {
+    throw new Error("Credit note exceeds the open receivable on this invoice.");
+  }
+  const nextOutstanding = fullyPaid ? numberOf(row.outstanding_afn) : Math.max(0, Math.round((numberOf(row.outstanding_afn) - amount) * 100) / 100);
+  await pool.query("UPDATE customers SET outstanding_afn = $2 WHERE id = $1", [row.customer_id, nextOutstanding]);
+  await postJournal(pool, userId, "4000", fullyPaid ? "1000" : "1200", amount, `Credit note for ${invoiceId}: ${reason}`);
+  await ledger(pool, userId, {
+    entryType: "CREDIT_NOTE",
+    counterparty: String(row.company_name),
+    amount,
+    method: "CASH",
+    reference: reason,
+    invoiceId: String(row.id),
+  });
+  const customer = erpStore.customers.find((item) => item.code === String(row.code));
+  if (customer) customer.outstandingAfn = nextOutstanding;
+  return `Issued ${amount} AFN credit note for ${invoiceId}.`;
+}
+
+function paymentMethod(body: Record<string, unknown>): { method: FinancialEntry["method"]; account: string; reference: string } {
+  const method = String(body.method || "CASH") as FinancialEntry["method"];
+  if (!["CASH", "BANK_TRANSFER", "HAWALA"].includes(method)) throw new Error("Choose a valid payment method.");
+  const account = method === "CASH" ? "1000" : method === "BANK_TRANSFER" ? "1010" : "1020";
+  const reference = String(body.reference || body.hawalaCode || body.bankRef || body.paymentRef || "").trim();
+  if (method !== "CASH" && !reference) throw new Error(`${method === "HAWALA" ? "Hawala" : "Bank"} reference is required.`);
+  return { method, account, reference };
+}
+
+async function receiveInvoicePayment(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  const invoiceId = text(body.invoiceId || body.invoiceNumber);
+  const amount = positive(body.paymentAfn ?? body.amountAfn, "Payment");
+  const { method, account, reference } = paymentMethod(body);
+  const result = await pool.query(
+    `SELECT i.id, i.subtotal_amount, i.paid_afn, i.locked_usd_to_afn,
+            c.id AS customer_id, c.code, c.company_name, c.outstanding_afn
+     FROM invoices i JOIN customers c ON c.id = i.customer_id
+     WHERE i.invoice_number = $1 OR i.id::text = $1
+     FOR UPDATE`,
+    [invoiceId]
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("Invoice not found.");
+  const total = numberOf(row.subtotal_amount);
+  const nextPaid = Math.round((numberOf(row.paid_afn) + amount) * 100) / 100;
+  const remaining = Math.max(0, Math.round((total - numberOf(row.paid_afn)) * 100) / 100);
+  if (remaining <= 0) throw new Error("That invoice is already paid.");
+  if (amount > remaining) throw new Error(`Payment exceeds the remaining ${remaining} AFN on ${invoiceId}.`);
+  const status = nextPaid >= total ? "PAID" : "PARTIAL";
+  const nextOutstanding = Math.max(0, Math.round((numberOf(row.outstanding_afn) - amount) * 100) / 100);
+  await pool.query("UPDATE invoices SET paid_afn = $2, status = $3 WHERE id = $1", [row.id, nextPaid, status]);
+  await pool.query("UPDATE customers SET outstanding_afn = $2 WHERE id = $1", [row.customer_id, nextOutstanding]);
+  await postJournal(pool, userId, account, "1200", amount, `Invoice payment ${invoiceId} — ${row.company_name}`);
+  await ledger(pool, userId, {
+    entryType: "RECEIVABLE_PAYMENT",
+    counterparty: String(row.company_name),
+    amount: body.originalAmount ? numberOf(body.originalAmount) : amount,
+    amountAfnEquiv: amount,
+    currency: body.currency === "USD" ? "USD" : "AFN",
+    lockedUsdToAfn: body.lockedUsdToAfn ? numberOf(body.lockedUsdToAfn) : undefined,
+    method,
+    reference: reference || invoiceId,
+    invoiceId: String(row.id),
+  });
+  const invoice = erpStore.invoices.find((item) => item.id === invoiceId || item.invoiceNumber === invoiceId);
+  if (invoice) {
+    invoice.paidAfn = nextPaid;
+    invoice.status = status;
+  }
+  const customer = erpStore.customers.find((item) => item.code === String(row.code));
+  if (customer) customer.outstandingAfn = nextOutstanding;
+  return `Recorded ${amount} AFN payment on ${invoiceId} -> ${status}.`;
+}
+
+async function postFinancialEntry(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  const entry = (body.entry && typeof body.entry === "object" ? body.entry : {}) as Record<string, unknown>;
+  const entryType = String(entry.entryType || "");
+  if (entryType === "RECEIVABLE_PAYMENT") {
+    let invoiceId = String(entry.invoiceId || "").trim();
+    if (!invoiceId) {
+      const counterparty = text(entry.counterparty).toLowerCase();
+      const oldest = [...erpStore.invoices]
+        .filter((invoice) => invoice.customerName.toLowerCase() === counterparty && invoice.totalAfn > invoice.paidAfn)
+        .sort((a, b) => a.issuedAt.localeCompare(b.issuedAt))[0];
+      if (!oldest) throw new Error("No open invoice was found for that customer.");
+      invoiceId = oldest.invoiceNumber;
+    }
+    const currency = String(entry.currency || "AFN");
+    const fx = positive(entry.lockedUsdToAfn, "Locked FX rate");
+    const amount = positive(entry.amount, "Amount");
+    const paymentAfn = currency === "USD" ? Math.round(amount * fx * 100) / 100 : amount;
+    return receiveInvoicePayment(pool, userId, { ...entry, invoiceId, paymentAfn, originalAmount: amount, lockedUsdToAfn: fx });
+  }
+  if (entryType === "SUPPLIER_BILL") {
+    return payBill(pool, userId, {
+      ...entry,
+      paymentRef: entry.paymentRef || entry.hawalaCode || entry.bankRef || entry.reference,
+    });
+  }
+  if (entryType === "ROYALTY_PAYMENT") return payRoyalty(pool, userId, entry);
+  if (entryType === "MINE_EXPENSE") return recordExpense(pool, userId, entry);
+  if (entryType === "PAYROLL_SALARY") return paySalary(pool, userId, entry);
+  throw new Error("Unsupported financial entry type.");
+}
+
+async function updateRoyaltyStatus(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  if (String(body.status) === "PAID") return payRoyalty(pool, userId, body);
+  const royaltyId = text(body.royaltyId);
+  const item = erpStore.mompRoyalties.find((entry) => entry.id === royaltyId || entry.periodLabel === royaltyId);
+  if (!item) throw new Error("Royalty assessment not found.");
+  if (item.status !== "PENDING" || body.status !== "FILED") throw new Error("Royalty status can only advance from pending to filed.");
+  await pool.query("UPDATE momp_royalty_assessments SET status = 'FILED' WHERE period_label = $1", [item.periodLabel]);
+  item.status = "FILED";
+  return `MoMP Royalty ${item.periodLabel} marked FILED.`;
+}
+
+async function payRoyalty(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  const royaltyId = text(body.royaltyId || body.periodLabel);
+  const item = erpStore.mompRoyalties.find((entry) => entry.id === royaltyId || entry.periodLabel === royaltyId);
+  if (!item) throw new Error("Royalty assessment not found.");
+  if (item.status === "PAID") throw new Error("That royalty is already paid.");
+  if (item.totalRoyaltyAfn <= 0) throw new Error("Royalty amount must be greater than zero.");
+  await pool.query("UPDATE momp_royalty_assessments SET status = 'PAID' WHERE period_label = $1", [item.periodLabel]);
+  await postJournal(pool, userId, "2100", "1010", item.totalRoyaltyAfn, `MoMP Royalty paid ${item.periodLabel}`);
+  await ledger(pool, userId, {
+    entryType: "ROYALTY_PAYMENT",
+    counterparty: "Ministry of Mines and Petroleum",
+    amount: item.totalRoyaltyAfn,
+    method: "BANK_TRANSFER",
+    reference: item.customsBorderRef || item.periodLabel,
+  });
+  item.status = "PAID";
+  return `MoMP Royalty ${item.periodLabel} marked PAID.`;
+}
+
+async function reverseJournal(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
+  const entryNumber = text(body.entryNumber);
+  const original = erpStore.journals.find((entry) => entry.entryNumber === entryNumber);
+  if (!original) throw new Error("Journal entry not found.");
+  await postJournal(pool, userId, original.creditAccountCode, original.debitAccountCode, original.amountAfn, `Reversal of ${entryNumber}: ${original.memo}`);
+  return `Posted reversal of ${entryNumber}.`;
+}
+
 async function createSale(pool: PoolClient, userId: string | null, body: Record<string, unknown>) {
   const customerName = text(body.customerName);
   const grade = gradeOf(body.saltGrade);
@@ -111,6 +279,7 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
         : 0;
   const price = positive(rawPrice, "Price");
   const payment = String(body.payment || "CREDIT");
+  if (!["CASH", "BANK_TRANSFER", "HAWALA", "CREDIT"].includes(payment)) throw new Error("Choose a valid sale payment method.");
   const paidNow = payment === "CASH" || payment === "BANK_TRANSFER" || payment === "HAWALA";
   const debitAccount = payment === "CASH" ? "1000" : payment === "BANK_TRANSFER" ? "1010" : payment === "HAWALA" ? "1020" : "1200";
   const hawalaRef = payment === "HAWALA" ? text(body.hawalaRef) : "";
@@ -141,20 +310,28 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
   const dbCustomer = await pool.query("SELECT id FROM customers WHERE code = $1", [customer.code]);
   if (!dbCustomer.rows[0]) throw new Error("That buyer is not in the database.");
   const total = Math.round(qty * price);
+  if (!paidNow && customer.creditLimitAfn > 0 && customer.outstandingAfn + total > customer.creditLimitAfn) {
+    throw new Error(`Credit sale exceeds ${customer.companyName}'s credit limit.`);
+  }
   const fx = await exchange(pool);
   const invoiceNumber = nextCode("INV", erpStore.invoices.map((item) => item.invoiceNumber));
   let ticketId: string | null = null;
   if (linkedTicket && linkedTicket !== "DIRECT-SALE") {
-    const ticket = await pool.query("SELECT id FROM weighbridge_tickets WHERE ticket_number = $1", [linkedTicket]);
-    if (ticket.rows[0]) {
-      ticketId = String(ticket.rows[0].id);
+    const ticket = await pool.query("SELECT id, status, net_weight_kg FROM weighbridge_tickets WHERE ticket_number = $1 FOR UPDATE", [linkedTicket]);
+    if (!ticket.rows[0]) throw new Error("Linked weighbridge ticket was not found.");
+    if (ticket.rows[0].status !== "ACTIVE") throw new Error("Only an active weighbridge ticket can be invoiced.");
+    if (Math.abs(numberOf(ticket.rows[0].net_weight_kg) / 1000 - qty) > 0.001) {
+      throw new Error("Sale quantity must match the linked ticket's net weight.");
     }
+    ticketId = String(ticket.rows[0].id);
   }
-  await pool.query(
+  await dispatchStock(pool, grade, qty, invoiceNumber);
+  const insertedInvoice = await pool.query(
     `INSERT INTO invoices (
        invoice_number, customer_id, ticket_id, currency, exchange_rate_id, locked_usd_to_afn,
        unit_price, quantity_mt, subtotal_amount, paid_afn, status, issued_by
-     ) VALUES ($1,$2,$3,'AFN',$4,$5,$6,$7,$8,$9,$10,$11)`,
+    ) VALUES ($1,$2,$3,'AFN',$4,$5,$6,$7,$8,$9,$10,$11)
+    RETURNING id`,
     [
       invoiceNumber,
       dbCustomer.rows[0].id,
@@ -177,6 +354,7 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
       amount: total,
       method: payment === "BANK_TRANSFER" ? "BANK_TRANSFER" : payment === "HAWALA" ? "HAWALA" : "CASH",
       reference: hawalaRef || invoiceNumber,
+      invoiceId: String(insertedInvoice.rows[0].id),
     });
   } else {
     await pool.query("UPDATE customers SET outstanding_afn = outstanding_afn + $2 WHERE code = $1", [customer.code, total]);
@@ -190,11 +368,19 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
   );
   if (contract) {
     await pool.query(
-      `UPDATE tonnage_contracts SET delivered_mt = delivered_mt + $3
+      `UPDATE tonnage_contracts SET delivered_mt = delivered_mt + $3,
+         status = CASE WHEN delivered_mt + $3 >= contracted_mt THEN 'COMPLETED' ELSE status END
        WHERE lower(customer_name) = lower($1) AND salt_grade = $2 AND status = 'ACTIVE'`,
       [customer.companyName, grade, qty]
     );
+    if (contract.deliveredMt + qty > contract.contractedMt) {
+      throw new Error(`Sale exceeds contract ${contract.contractCode}'s remaining tonnage.`);
+    }
+    if (contract.validUntil && contract.validUntil < new Date().toISOString().slice(0, 10)) {
+      throw new Error(`Contract ${contract.contractCode} has expired.`);
+    }
     contract.deliveredMt = Math.round((contract.deliveredMt + qty) * 1000) / 1000;
+    if (contract.deliveredMt >= contract.contractedMt) contract.status = "COMPLETED";
   }
   erpStore.invoices.unshift({
     id: `inv-${invoiceNumber}`,
@@ -209,6 +395,50 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
     issuedAt: new Date().toISOString(),
   });
   return paidNow ? `Recorded paid sale ${invoiceNumber}.` : `Recorded credit sale ${invoiceNumber}.`;
+}
+
+async function dispatchStock(pool: PoolClient, grade: string, quantity: number, invoiceNumber: string) {
+  const stock = await pool.query(
+    `SELECT warehouse_code, salt_grade, quantity_mt FROM warehouse_stock
+     WHERE salt_grade = $1 AND quantity_mt > 0
+     ORDER BY warehouse_code
+     FOR UPDATE`,
+    [grade]
+  );
+  const available = stock.rows.reduce((sum, row) => sum + numberOf(row.quantity_mt), 0);
+  if (available + 0.000001 < quantity) {
+    throw new Error(`Insufficient ${grade} stock: ${available} MT available, ${quantity} MT requested.`);
+  }
+  let remaining = quantity;
+  for (const row of stock.rows) {
+    if (remaining <= 0) break;
+    const dispatched = Math.min(remaining, numberOf(row.quantity_mt));
+    const nextQuantity = Math.round((numberOf(row.quantity_mt) - dispatched) * 1000) / 1000;
+    await pool.query(
+      "UPDATE warehouse_stock SET quantity_mt = $3, updated_at = NOW() WHERE warehouse_code = $1 AND salt_grade = $2",
+      [row.warehouse_code, grade, nextQuantity]
+    );
+    await pool.query(
+      `INSERT INTO inventory_transfers (transfer_code, transfer_type, from_warehouse, salt_grade, quantity_mt, reason)
+       VALUES ($1,'SALE_DISPATCH',$2,$3,$4,$5)
+       ON CONFLICT (transfer_code) DO NOTHING`,
+      [`${invoiceNumber}-${row.warehouse_code}`, row.warehouse_code, grade, dispatched, `Sale ${invoiceNumber}`]
+    );
+    const item = erpStore.warehouseStock.find((entry) => entry.warehouseCode === row.warehouse_code && entry.saltGrade === grade);
+    if (item) item.quantityMt = nextQuantity;
+    erpStore.inventoryTransfers.unshift({
+      id: `sale-${invoiceNumber}-${row.warehouse_code}`,
+      transferCode: `${invoiceNumber}-${row.warehouse_code}`,
+      type: "SALE_DISPATCH",
+      fromWarehouseCode: String(row.warehouse_code),
+      saltGrade: grade as SaltGrade,
+      quantityMt: dispatched,
+      reason: `Sale ${invoiceNumber}`,
+      recordedBy: "ERP",
+      createdAt: new Date().toISOString(),
+    });
+    remaining = Math.round((remaining - dispatched) * 1000) / 1000;
+  }
 }
 
 async function addCustomer(pool: PoolClient, body: Record<string, unknown>) {
@@ -453,13 +683,15 @@ async function payBill(pool: PoolClient, userId: string | null, body: Record<str
   const bill = erpStore.supplierBills.find((item) => item.billNumber === code);
   if (!bill || bill.status === "PAID") throw new Error("That bill is already paid.");
   const paymentRef = text(body.paymentRef);
+  const account = accountCode(body.paymentAccountCode, "1020");
+  const method = account === "1000" ? "CASH" : account === "1010" ? "BANK_TRANSFER" : "HAWALA";
   await pool.query("UPDATE supplier_bills SET status = 'PAID', payment_ref = $2 WHERE bill_number = $1", [code, paymentRef]);
-  await postJournal(pool, userId, "2000", "1020", bill.amountAfn, `Paid supplier bill ${code} via hawala ${paymentRef}`);
+  await postJournal(pool, userId, "2000", account, bill.amountAfn, `Paid supplier bill ${code} via ${method} ${paymentRef}`);
   await ledger(pool, userId, {
     entryType: "SUPPLIER_BILL",
     counterparty: bill.supplierName,
     amount: bill.amountAfn,
-    method: "HAWALA",
+    method,
     reference: paymentRef,
   });
   bill.status = "PAID";
@@ -515,6 +747,8 @@ async function payGov(pool: PoolClient, userId: string | null, body: Record<stri
   const row = erpStore.governmentObligations.find((item) => item.obligationCode === code);
   if (!row) throw new Error("That obligation was not found.");
   const amount = positive(body.amountAfn, "Amount");
+  const remaining = Math.max(0, row.budgetOrDueAfn - row.paidOrSpentAfn);
+  if (amount > remaining) throw new Error(`Payment exceeds the remaining ${remaining} AFN on ${code}.`);
   const account = accountCode(body.paymentAccountCode, "1000");
   const paid = Math.round(row.paidOrSpentAfn + amount);
   const status = paid >= row.budgetOrDueAfn ? "COMPLETED" : "IN_PROGRESS";
@@ -523,6 +757,13 @@ async function payGov(pool: PoolClient, userId: string | null, body: Record<stri
     [code, paid, status]
   );
   await postJournal(pool, userId, "5200", account, amount, `Government obligation ${code}: ${row.title}`);
+  await ledger(pool, userId, {
+    entryType: "GOVERNMENT_PAYMENT",
+    counterparty: row.ministryOrAgency,
+    amount,
+    method: account === "1000" ? "CASH" : account === "1010" ? "BANK_TRANSFER" : "HAWALA",
+    reference: row.referenceDoc || code,
+  });
   row.paidOrSpentAfn = paid;
   row.status = status;
   return `${code} paid amount is now ${paid.toLocaleString("en-US")} AFN.`;
@@ -577,6 +818,13 @@ async function laborAdvance(pool: PoolClient, userId: string | null, body: Recor
     [code, amount]
   );
   await postJournal(pool, userId, "5000", "1000", amount, `Labor salary advance (2,000 AFN) to ${employee.fullName} (${code})`);
+  await ledger(pool, userId, {
+    entryType: "PAYROLL_ADVANCE",
+    counterparty: employee.fullName,
+    amount,
+    method: "CASH",
+    reference: `ADV-${code}`,
+  });
   return `Issued 2,000 AFN advance to ${employee.fullName}.`;
 }
 
@@ -690,21 +938,25 @@ async function postJournal(
 async function ledger(
   pool: PoolClient,
   userId: string | null,
-  input: { entryType: FinancialEntry["entryType"]; counterparty: string; amount: number; method: FinancialEntry["method"]; reference: string }
+  input: { entryType: FinancialEntry["entryType"]; counterparty: string; amount: number; amountAfnEquiv?: number; currency?: "AFN" | "USD"; lockedUsdToAfn?: number; method: FinancialEntry["method"]; reference: string; invoiceId?: string }
 ) {
-  const fx = erpStore.usdToAfn || 71.5;
+  const fx = input.lockedUsdToAfn || erpStore.usdToAfn || 71.5;
+  const amountAfnEquiv = input.amountAfnEquiv ?? input.amount;
   const id = randomUUID();
   await pool.query(
     `INSERT INTO financial_ledger (
-       client_sync_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
+      client_sync_id, invoice_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,
        method, hawala_code, bank_ref, recorded_by
-     ) VALUES ($1,$2,$3,'AFN',$4,$5,$4,$6::payment_method,$7,$8,$9)`,
+    ) VALUES ($1,$2::uuid,$3,$4,$5::currency_code,$6,$7,$8,$9::payment_method,$10,$11,$12)`,
     [
       id,
+      input.invoiceId || null,
       input.entryType,
       input.counterparty,
+      input.currency || "AFN",
       input.amount,
       fx,
+      amountAfnEquiv,
       input.method,
       input.method === "HAWALA" ? input.reference : null,
       input.method === "BANK_TRANSFER" ? input.reference : null,
@@ -716,10 +968,11 @@ async function ledger(
     clientSyncId: id,
     entryType: input.entryType,
     counterparty: input.counterparty,
-    currency: "AFN",
+    currency: input.currency || "AFN",
     amount: input.amount,
     lockedUsdToAfn: fx,
-    amountAfnEquiv: input.amount,
+    amountAfnEquiv,
+    invoiceId: input.invoiceId,
     method: input.method,
     hawalaCode: input.method === "HAWALA" ? input.reference : undefined,
     bankRef: input.method === "BANK_TRANSFER" ? input.reference : undefined,

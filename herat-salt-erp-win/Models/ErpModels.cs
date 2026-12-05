@@ -167,6 +167,7 @@ public sealed class FinancialEntry
     public double Amount { get; set; }
     public double LockedUsdToAfn { get; set; } = 71.50;
     public double AmountAfnEquiv => Currency == "USD" ? Math.Round(Amount * LockedUsdToAfn, 2) : Amount;
+    public string InvoiceId { get; set; } = "";
     public string Method { get; set; } = "HAWALA";
     public string Reference { get; set; } = "";
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;

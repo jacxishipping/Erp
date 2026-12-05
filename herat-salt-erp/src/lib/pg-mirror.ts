@@ -119,7 +119,7 @@ async function pullOperations(store: ErpServerState) {
     pool.query("SELECT usd_to_afn FROM exchange_rates ORDER BY rate_date DESC LIMIT 1"),
     pool.query("SELECT warehouse_code, salt_grade, quantity_mt, capacity_mt FROM warehouse_stock"),
     pool.query(
-      `SELECT client_sync_id::text, entry_type, counterparty, currency::text, amount, locked_usd_to_afn,
+      `SELECT client_sync_id::text, invoice_id::text AS invoice_id, entry_type, counterparty, currency::text, amount, locked_usd_to_afn,
               amount_afn_equiv, method::text, hawala_saraf_name, hawala_code, bank_ref, recorded_at
        FROM financial_ledger ORDER BY recorded_at DESC`
     ),
@@ -211,6 +211,7 @@ async function pullOperations(store: ErpServerState) {
       amount: num(row.amount),
       lockedUsdToAfn: num(row.locked_usd_to_afn),
       amountAfnEquiv: num(row.amount_afn_equiv),
+      invoiceId: row.invoice_id ? String(row.invoice_id) : undefined,
       method: row.method,
       hawalaSarafName: row.hawala_saraf_name || undefined,
       hawalaCode: row.hawala_code || undefined,
@@ -555,7 +556,11 @@ async function pullDesktopModules(store: ErpServerState) {
       .map((row) => ({
         id: String(row.id || `trf-${row.transfer_code}`),
         transferCode: String(row.transfer_code),
-        type: String(row.transfer_type) === "SHRINKAGE_ADJUSTMENT" ? "SHRINKAGE_ADJUSTMENT" : "TRANSFER",
+        type: String(row.transfer_type) === "SALE_DISPATCH"
+          ? "SALE_DISPATCH"
+          : String(row.transfer_type) === "SHRINKAGE_ADJUSTMENT"
+          ? "SHRINKAGE_ADJUSTMENT"
+          : "TRANSFER",
         fromWarehouseCode: String(row.from_warehouse),
         toWarehouseCode: row.to_warehouse ? String(row.to_warehouse) : undefined,
         saltGrade: String(row.salt_grade) as ErpServerState["inventoryTransfers"][number]["saltGrade"],
