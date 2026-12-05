@@ -468,10 +468,10 @@ async function pullDesktopModules(store: ErpServerState) {
        ORDER BY b.processed_at DESC`
     ),
     pool.query(
-      `SELECT id::text, transfer_code, transfer_type, from_warehouse, to_warehouse,
-              salt_grade::text, quantity_mt, COALESCE(reason, '') AS reason, created_at
+      `SELECT transfer_code AS id, transfer_code, transfer_type, from_warehouse, to_warehouse,
+              salt_grade::text, quantity_mt, COALESCE(reason, '') AS reason, recorded_at AS created_at
        FROM inventory_transfers
-       ORDER BY created_at DESC`
+       ORDER BY recorded_at DESC`
     ),
     pool.query(
       `SELECT id::text, period_label, extracted_mt, exported_mt,
@@ -693,13 +693,14 @@ export async function pushStore(store: ErpServerState, runner?: PgQueryRunner, c
 
   for (const asset of store.fleetAssets) {
     await run(
-      `INSERT INTO equipment_fleet (asset_code, name, category, engine_hours, status, last_service_date, next_service_hours, downtime_hours_month)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO equipment_fleet (asset_code, name, category, engine_hours, status, last_service_date, next_service_hours, downtime_hours_month, last_note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        ON CONFLICT (asset_code) DO UPDATE SET
          engine_hours = EXCLUDED.engine_hours,
          status = EXCLUDED.status,
          next_service_hours = EXCLUDED.next_service_hours,
-         downtime_hours_month = EXCLUDED.downtime_hours_month`,
+         downtime_hours_month = EXCLUDED.downtime_hours_month,
+         last_note = EXCLUDED.last_note`,
       [
         asset.assetCode,
         asset.name,
@@ -709,6 +710,7 @@ export async function pushStore(store: ErpServerState, runner?: PgQueryRunner, c
         asset.lastServiceDate || null,
         asset.nextServiceHours,
         asset.downtimeHoursMonth,
+        asset.lastNote || null,
       ]
     );
   }

@@ -113,6 +113,7 @@ CREATE TABLE equipment_fleet (
   status              VARCHAR(30) NOT NULL DEFAULT 'OPERATIONAL', -- OPERATIONAL, MAINTENANCE, DOWN
   last_service_date   DATE,
   next_service_hours  NUMERIC(10, 1),
+  last_note           TEXT,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
