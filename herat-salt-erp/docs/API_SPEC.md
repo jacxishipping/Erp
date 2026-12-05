@@ -20,7 +20,7 @@ All endpoints require `Authorization: Bearer <JWT>` and enforce RBAC middleware.
 
 ## 4. Module C: Weighbridge (Kanta) & Logistics Dispatch
 - `GET /api/v1/weighbridge/tickets?status=&direction=` — List serialized weighbridge tickets (`KNT-YYYY-XXXXXX`).
-- `POST /api/v1/weighbridge/tickets` — Issue immutable weighbridge ticket + compute `net_weight_kg` + generate SHA-256 QR payload hash.
+- `POST /api/v1/weighbridge/tickets` — Issue immutable weighbridge ticket + compute `net_weight_kg` + generate a full HMAC-SHA256 waybill seal. QR payloads use `{ tkt, plate, netKg, hash }`; offline `OFFLINE-*` markers require server verification.
 - `POST /api/v1/weighbridge/tickets/:id/void-request` — Clerk requests void with mandatory `void_reason`.
 - `POST /api/v1/weighbridge/tickets/:id/void-approve` — *(Mine Owner / Site Ops Mgr only)* Approves voiding; recorded in `audit_logs`.
 - `GET /api/v1/weighbridge/tickets/:id/waybill` — Returns QR-coded Waybill/Bilty JSON/PDF data for thermal or A4 RTL/LTR printing.

@@ -6,10 +6,11 @@ import {
   erpStore,
   updateRoyaltyStatusServer,
 } from "@/lib/server-store";
+import { flushPgPush } from "@/lib/pg-mirror";
 
 export async function GET(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     assertPermission(actor.role, "canViewFinancials");
     await ensureStoreHydrated();
     return NextResponse.json({
@@ -24,10 +25,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const entry = await addFinancialEntryServer(body.entry, actor);
+    await flushPgPush();
     return NextResponse.json({ entry }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Finance entry failed");
@@ -36,10 +38,11 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const royalty = updateRoyaltyStatusServer(body.royaltyId, body.status, actor);
+    await flushPgPush();
     return NextResponse.json({ royalty });
   } catch (err) {
     return jsonError(err, "Royalty update failed");

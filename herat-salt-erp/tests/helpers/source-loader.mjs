@@ -51,7 +51,7 @@ export function loadSources({ state = fixture(), pool = null, mocks = {}, realMi
       writeFileSync: (_file, content) => writes.push(JSON.parse(content)),
       renameSync: () => {},
     },
-    ...(!realMirror ? { "@/lib/pg-mirror": { reconcileStore: async () => false, schedulePgPush: async () => {} } } : {}),
+    ...(!realMirror ? { "@/lib/pg-mirror": { reconcileStore: async () => false, schedulePgPush: async () => {}, flushPgPush: async () => {}, restoreStoreSnapshotPg: async () => {} } } : {}),
     ...mocks,
   };
   const context = vm.createContext({

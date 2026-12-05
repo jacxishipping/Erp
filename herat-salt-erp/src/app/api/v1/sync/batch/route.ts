@@ -14,10 +14,11 @@ import {
   HseIncident,
   WeighbridgeTicket,
 } from "@/types/erp";
+import { flushPgPush } from "@/lib/pg-mirror";
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const perms = ROLE_PERMISSIONS[actor.role];
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
         if (incident.clientSyncId) syncedHseSyncIds.push(incident.clientSyncId);
       }
     }
+    await flushPgPush();
 
     return NextResponse.json({
       syncedTicketSyncIds,

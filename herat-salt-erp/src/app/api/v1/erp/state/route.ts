@@ -6,10 +6,11 @@ import {
   erpStore,
   setExchangeRateServer,
 } from "@/lib/server-store";
+import { flushPgPush } from "@/lib/pg-mirror";
 
 export async function GET(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     return NextResponse.json(projectStateForRole(erpStore, actor.role));
   } catch (err) {
@@ -19,9 +20,10 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     const body = await request.json();
     const usdToAfn = setExchangeRateServer(Number(body.usdToAfn), actor);
+    await flushPgPush();
     return NextResponse.json({ usdToAfn });
   } catch (err) {
     return jsonError(err, "FX update failed");

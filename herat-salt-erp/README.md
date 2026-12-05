@@ -44,3 +44,14 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 4. Set individual operator passwords in the owner-only Settings page. The seeded operator accounts start disabled until they receive unique passwords.
 
 For an existing database, apply `db/align.sql` using `psql` before bootstrapping the owner. Do not reuse example or shared credentials.
+
+## Verification
+
+```bash
+npm ci --ignore-workspace
+npm test
+npm run lint
+npm run build
+```
+
+The Docker build uses the committed `package-lock.json`; do not remove it.

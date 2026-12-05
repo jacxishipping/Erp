@@ -307,7 +307,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
         val syncId = UUID.randomUUID().toString()
         val seq = 1845 + _uiState.value.erp.weighbridgeTickets.size
         val ticketNo = "KNT-${LocalDate.now().year}-${seq.toString().padStart(6, '0')}"
-        val hash = QrCodeUtil.computeWaybillHash(ticketNo, truckPlate, netKg, nowIso)
+        val hash = QrCodeUtil.createPendingWaybillHash(syncId)
         val state = _uiState.value
         val operator = state.session?.fullName ?: "Field Clerk"
 
@@ -438,9 +438,13 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun findTicketByQr(rawQr: String): WeighbridgeTicket? {
         val cleaned = rawQr.trim()
-        return _uiState.value.erp.weighbridgeTickets.firstOrNull { t ->
-            cleaned.contains(t.ticketNumber, ignoreCase = true) ||
-                cleaned.contains(t.qrPayloadHash, ignoreCase = true)
+        val payload = QrCodeUtil.parseWaybillPayload(cleaned)
+        if (payload != null) {
+            return _uiState.value.erp.weighbridgeTickets.firstOrNull { payload.matches(it) }
+        }
+        return _uiState.value.erp.weighbridgeTickets.firstOrNull { ticket ->
+            cleaned.equals(ticket.ticketNumber, ignoreCase = true) ||
+                (QrCodeUtil.isServerSeal(cleaned) && cleaned.equals(ticket.qrPayloadHash, ignoreCase = true))
         }
     }
 

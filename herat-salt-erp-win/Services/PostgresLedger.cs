@@ -551,7 +551,7 @@ public sealed partial class PostgresLedger
         if (string.IsNullOrWhiteSpace(secret))
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(payload + "|HERAT-MOMP-SALT"));
-            return Convert.ToHexString(hash)[..24];
+            return $"OFFLINE-{Convert.ToHexString(hash)[..12]}";
         }
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
         return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload)));

@@ -114,6 +114,9 @@ export interface EasyUxDict {
     tamperedDesc: string;
     sealMatched: string;
     sealMismatch: string;
+    pendingTitle: string;
+    lookupTitle: string;
+    sealUnchecked: string;
     sampleHint: string;
   };
   statement: {
@@ -309,6 +312,9 @@ const EASY_UX_EN: EasyUxDict = {
     tamperedDesc: "The scanned weight or SHA-256 seal differs from the official weighbridge record.",
     sealMatched: "SHA-256 seal & weight verified",
     sealMismatch: "QR payload mismatch detected",
+    pendingTitle: "Offline Waybill — Server Verification Pending",
+    lookupTitle: "Record Found — QR Seal Not Checked",
+    sealUnchecked: "Seal not cryptographically checked",
     sampleHint: "Tip: Click any active ticket below to test verification.",
   },
   statement: {
@@ -542,6 +548,9 @@ const EASY_UX_FA: EasyUxDict = {
     tamperedDesc: "وزن خالص یا مهر SHA-256 اسکن‌شده با رکورد اصلی ترازو مطابقت ندارد.",
     sealMatched: "مهر SHA-256 و وزن خالص تأیید شد",
     sealMismatch: "عدم تطابق در اطلاعات QR شناسایی شد",
+    pendingTitle: "تکت آفلاین — تأیید سرور در انتظار",
+    lookupTitle: "ریکارد یافت شد — مهر QR بررسی نشت",
+    sealUnchecked: "مهر رمزنگاری بررسی نشت",
     sampleHint: "نکته: برای آزمایش سریع روی یکی از تکت‌های زیر کلیک کنید.",
   },
   statement: {
@@ -756,6 +765,9 @@ const EASY_UX_PS: EasyUxDict = {
     tamperedDesc: "سکین شوی وزن یا SHA-256 مهر د ترازو له اصلي ریکارډ سره توپیر لري.",
     sealMatched: "SHA-256 مهر او خالص وزن تایید شو",
     sealMismatch: "په QR معلوماتو کې توپیر وموندل شو",
+    pendingTitle: "آفلاین ټکټ — سرور تایید منتظر",
+    lookupTitle: "ریکارد موندل شو — QR مهر نه چیکيدل",
+    sealUnchecked: "رمزنگاری مهر نه چیکيدل",
     sampleHint: "لارښوونه: د چټکې ازموینې لپاره لاندې پر کوم فعال ټکټ کلیک وکړئ.",
   },
   statement: {

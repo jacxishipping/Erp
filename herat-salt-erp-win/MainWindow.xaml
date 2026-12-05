@@ -1915,7 +1915,7 @@
                         </Border>
                         <Border Style="{StaticResource TerminalBoxStyle}" Margin="0,0,0,12" Padding="10">
                             <TextBlock Style="{StaticResource MonoTextStyle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" TextAlignment="Center">
-                                <Run Text="SHA-256 SEAL: " /><Run Text="{Binding SelectedWaybill.QrPayloadHash}" />
+                                <Run Text="WAYBILL SEAL: " /><Run Text="{Binding SelectedWaybill.QrPayloadHash}" />
                             </TextBlock>
                         </Border>
                         <TextBlock Text="{Binding SelectedWaybill.TruckPlate, StringFormat='Truck Plate: {0}'}" Margin="0,0,0,5" />

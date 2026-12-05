@@ -940,7 +940,7 @@ fun QrWaybillScannerScreen(
                 )
 
                 // Precision Corner-Bracket Viewfinder Overlay with Dimmed Scrim
-                val bracketColor = if (matchedTicket != null) c.positive else c.accent
+                val bracketColor = if (matchedTicket != null && QrCodeUtil.parseWaybillPayload(lastScannedRaw ?: "")?.hasServerSeal == true) c.positive else c.accent
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1014,15 +1014,23 @@ fun QrWaybillScannerScreen(
             if (lastScannedRaw != null) {
                 val found = matchedTicket
                 if (found != null) {
+                    val scannedPayload = QrCodeUtil.parseWaybillPayload(lastScannedRaw ?: "")
+                    val serverVerified = scannedPayload?.hasServerSeal == true
+                    val verificationLabel = when {
+                        serverVerified -> "${s.qrVerified}: ${found.ticketNumber}"
+                        scannedPayload?.hash?.startsWith("OFFLINE-") == true -> "${s.qrPending}: ${found.ticketNumber}"
+                        else -> "${s.qrLookupOnly}: ${found.ticketNumber}"
+                    }
+                    val verificationTone = if (serverVerified && found.status == TicketStatus.ACTIVE) StatusTone.POSITIVE else StatusTone.WARNING
                     MineCard(
                         contentPadding = PaddingValues(12.dp),
-                        containerColor = if (found.status == TicketStatus.ACTIVE) c.positiveSubtle else c.warningSubtle,
+                        containerColor = if (verificationTone == StatusTone.POSITIVE) c.positiveSubtle else c.warningSubtle,
                         accentBorder = false,
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             MineStatusBadge(
-                                "${s.qrVerified}: ${found.ticketNumber}",
-                                if (found.status == TicketStatus.ACTIVE) StatusTone.POSITIVE else StatusTone.WARNING,
+                                verificationLabel,
+                                verificationTone,
                             )
                             Text(Localization.formatMt(found.netWeightMt), style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold), color = c.textPrimary)
                         }

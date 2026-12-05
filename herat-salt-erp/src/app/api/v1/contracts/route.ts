@@ -6,10 +6,11 @@ import {
   erpStore,
   recordInvoicePaymentServer,
 } from "@/lib/server-store";
+import { flushPgPush } from "@/lib/pg-mirror";
 
 export async function GET(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     assertPermission(actor.role, "canViewFinancials");
     await ensureStoreHydrated();
     return NextResponse.json({
@@ -23,10 +24,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const contract = addContractServer(body.contract, actor);
+    await flushPgPush();
     return NextResponse.json({ contract }, { status: 201 });
   } catch (err) {
     return jsonError(err, "Contract creation failed");
@@ -35,10 +37,11 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const invoice = recordInvoicePaymentServer(body.invoiceId, Number(body.paymentAfn), actor);
+    await flushPgPush();
     return NextResponse.json({ invoice });
   } catch (err) {
     return jsonError(err, "Invoice payment failed");

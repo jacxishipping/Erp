@@ -9,6 +9,7 @@
     "dev": "npm run dev --workspace=herat-salt-erp",
     "build": "npm run build --workspace=herat-salt-erp",
     "start": "npm run start --workspace=herat-salt-erp",
-    "lint": "npm run lint --workspace=herat-salt-erp"
+    "lint": "npm run lint --workspace=herat-salt-erp",
+    "test": "npm test --workspace=herat-salt-erp"
   }
 }

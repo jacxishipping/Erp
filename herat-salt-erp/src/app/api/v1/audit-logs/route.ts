@@ -5,7 +5,7 @@ import { erpStore } from "@/lib/server-store";
 
 export async function GET(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     assertPermission(actor.role, "canViewAuditLogs");
     const pool = getPgPool();
     if (!pool) {

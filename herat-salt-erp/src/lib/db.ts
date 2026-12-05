@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { UserRole } from "@/types/erp";
 import {
   ExtractionLog,
@@ -8,6 +8,13 @@ import {
 } from "@/types/erp";
 
 const globalForPg = globalThis as unknown as { pgPool?: Pool };
+export type PgQueryRunner = Pick<PoolClient, "query">;
+
+function requireQueryRunner(runner?: PgQueryRunner): PgQueryRunner {
+  const selected = runner ?? getPgPool();
+  if (!selected) throw new Error("PostgreSQL is not configured.");
+  return selected;
+}
 
 export function getDatabaseUrl(): string | null {
   const candidates = [
@@ -199,9 +206,8 @@ export async function checkPostgresHealth(): Promise<{
   }
 }
 
-async function lookupUserId(email: string): Promise<string> {
-  const pool = getPgPool();
-  if (!pool) throw new Error("PostgreSQL is not configured");
+async function lookupUserId(email: string, runner?: PgQueryRunner): Promise<string> {
+  const pool = requireQueryRunner(runner);
   const res = await pool.query(
     "SELECT id FROM users WHERE lower(email) = lower($1) AND is_active = TRUE LIMIT 1",
     [email]
@@ -302,10 +308,9 @@ export async function persistWeighbridgeTicketPg(params: {
   unitPriceAfnPerMt?: number;
   lockedUsdToAfn?: number;
   status?: string;
-}): Promise<void> {
-  const pool = getPgPool();
-  if (!pool) return;
-  const operatorId = await lookupUserId(params.operatorEmail);
+}, runner?: PgQueryRunner): Promise<void> {
+  const pool = requireQueryRunner(runner);
+  const operatorId = await lookupUserId(params.operatorEmail, pool);
   let zoneId: string | null = null;
   if (params.zoneCode) {
     const zone = await pool.query("SELECT id FROM mine_zones WHERE code = $1 LIMIT 1", [
@@ -373,11 +378,10 @@ export async function voidWeighbridgeTicketPg(params: {
   status: "VOID_PENDING" | "VOIDED";
   reason: string;
   approverEmail?: string;
-}): Promise<"updated" | "missing"> {
-  const pool = getPgPool();
-  if (!pool) return "missing";
+}, runner?: PgQueryRunner): Promise<"updated" | "missing"> {
+  const pool = requireQueryRunner(runner);
   const approverId = params.approverEmail
-    ? await lookupUserId(params.approverEmail)
+    ? await lookupUserId(params.approverEmail, pool)
     : null;
   const res = await pool.query(
     `UPDATE weighbridge_tickets
@@ -404,12 +408,11 @@ export async function persistExtractionLogPg(params: {
   moisturePct: number;
   offlineCreatedAt: string;
   operatorEmail: string;
-}): Promise<void> {
-  const pool = getPgPool();
-  if (!pool) return;
+}, runner?: PgQueryRunner): Promise<void> {
+  const pool = requireQueryRunner(runner);
   const [zone, operatorId] = await Promise.all([
     pool.query("SELECT id FROM mine_zones WHERE code = $1 LIMIT 1", [params.zoneCode]),
-    lookupUserId(params.operatorEmail),
+    lookupUserId(params.operatorEmail, pool),
   ]);
   if (!zone.rows[0]?.id) {
     throw new Error(`Unknown mine zone ${params.zoneCode}.`);
@@ -453,11 +456,11 @@ export async function persistFinancialEntryPg(
     | "bankRef"
     | "clientSyncId"
   >,
-  operatorEmail: string
+  operatorEmail: string,
+  runner?: PgQueryRunner
 ): Promise<void> {
-  const pool = getPgPool();
-  if (!pool) return;
-  const operatorId = await lookupUserId(operatorEmail);
+  const pool = requireQueryRunner(runner);
+  const operatorId = await lookupUserId(operatorEmail, pool);
   await pool.query(
     `INSERT INTO financial_ledger (
       client_sync_id, entry_type, counterparty, currency, amount, locked_usd_to_afn, amount_afn_equiv,

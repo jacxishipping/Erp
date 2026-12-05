@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { StoreActor } from "@/lib/actor";
 import { verifyJwt } from "@/lib/auth";
+import { getPgPool } from "@/lib/db";
 import { ROLE_PERMISSIONS, RolePermissions } from "@/lib/rbac";
 import { UserRole } from "@/types/erp";
 
@@ -12,8 +13,8 @@ export class HttpError extends Error {
   }
 }
 
-/** The signed token is the only actor. Body fields cannot choose a role. */
-export function requireActor(request: Request): StoreActor {
+/** The signed token selects the identity; PostgreSQL remains authoritative for access. */
+export async function requireActor(request: Request): Promise<StoreActor> {
   const authHeader = request.headers.get("authorization") || "";
   if (!authHeader.startsWith("Bearer ")) {
     throw new HttpError(401, "UNAUTHORIZED: Valid Bearer JWT required.");
@@ -24,11 +25,29 @@ export function requireActor(request: Request): StoreActor {
   } catch {
     throw new HttpError(401, "UNAUTHORIZED: Valid Bearer JWT required.");
   }
+  const pool = getPgPool();
+  if (!pool) throw new HttpError(503, "Authentication service unavailable.");
+  let result;
+  try {
+    result = await pool.query(
+      `SELECT id::text, email, full_name, role
+       FROM users
+       WHERE id = $1::uuid AND lower(email) = lower($2) AND is_active = TRUE
+       LIMIT 1`,
+      [payload.sub, payload.email]
+    );
+  } catch {
+    throw new HttpError(503, "Authentication service unavailable.");
+  }
+  const user = result.rows[0];
+  if (!user || !ROLE_PERMISSIONS[user.role as UserRole]) {
+    throw new HttpError(401, "UNAUTHORIZED: Valid Bearer JWT required.");
+  }
   return {
-    id: payload.sub,
-    email: payload.email,
-    name: payload.fullName,
-    role: payload.role,
+    id: String(user.id),
+    email: String(user.email),
+    name: String(user.full_name),
+    role: user.role as UserRole,
   };
 }
 

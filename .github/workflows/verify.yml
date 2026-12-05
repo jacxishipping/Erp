@@ -1,0 +1,32 @@
+name: Verify ERP
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: herat-salt-erp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: herat-salt-erp/package-lock.json
+      - run: npm ci --ignore-workspace
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test herat-salt-erp-win.tests/HeratSaltErp.Tests.csproj --configuration Release

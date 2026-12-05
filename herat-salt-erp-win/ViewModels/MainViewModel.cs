@@ -451,7 +451,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedWaybill = value;
             _selectedWaybillQrImage = value is null
                 ? null
-                : QrCodeService.GenerateQrBitmap($"HERAT-SALT|{value.TicketNumber}|{value.TruckPlate}|{value.NetWeightKg}kg|{value.QrPayloadHash}");
+                : QrCodeService.GenerateQrBitmap(JsonSerializer.Serialize(new
+                {
+                    tkt = value.TicketNumber,
+                    plate = value.TruckPlate,
+                    netKg = value.NetWeightKg,
+                    hash = value.QrPayloadHash,
+                }));
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedWaybillQrImage));
             OnPropertyChanged(nameof(IsWaybillDrawerOpen));
@@ -1279,7 +1285,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             FontFamily = new FontFamily("Segoe UI"), FontSize = 11
         };
         doc.Blocks.Add(new Paragraph(new Bold(new Run("HERAT SALT MINE — KANTA WAYBILL"))) { TextAlignment = TextAlignment.Center });
-        doc.Blocks.Add(new Paragraph(new Run($"Ticket: {SelectedWaybill.TicketNumber}\nPlate: {SelectedWaybill.TruckPlate}\nDriver: {SelectedWaybill.DriverName}\nTazkira: {SelectedWaybill.DriverTazkira}\nBuyer: {SelectedWaybill.CounterpartyName}\nGrade: {SelectedWaybill.SaltGrade}\nDest: {SelectedWaybill.DestinationType}\nGross: {SelectedWaybill.GrossWeightKg:N0} kg\nTare: {SelectedWaybill.TareWeightKg:N0} kg\nNET: {SelectedWaybill.NetWeightKg:N0} kg ({SelectedWaybill.NetWeightKg / 1000.0:F2} MT)\nFX: 1 USD = {SelectedWaybill.LockedUsdToAfn} AFN\nSHA256: {SelectedWaybill.QrPayloadHash}")));
+        doc.Blocks.Add(new Paragraph(new Run($"Ticket: {SelectedWaybill.TicketNumber}\nPlate: {SelectedWaybill.TruckPlate}\nDriver: {SelectedWaybill.DriverName}\nTazkira: {SelectedWaybill.DriverTazkira}\nBuyer: {SelectedWaybill.CounterpartyName}\nGrade: {SelectedWaybill.SaltGrade}\nDest: {SelectedWaybill.DestinationType}\nGross: {SelectedWaybill.GrossWeightKg:N0} kg\nTare: {SelectedWaybill.TareWeightKg:N0} kg\nNET: {SelectedWaybill.NetWeightKg:N0} kg ({SelectedWaybill.NetWeightKg / 1000.0:F2} MT)\nFX: 1 USD = {SelectedWaybill.LockedUsdToAfn} AFN\nWaybill seal: {SelectedWaybill.QrPayloadHash}")));
 
         if (SelectedWaybillQrImage is not null)
         {

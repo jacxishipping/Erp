@@ -27,6 +27,7 @@ import { Dialog } from "@/components/Dialog";
 import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, SaltGrade, TicketDirection, TicketStatus, UserRole, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { EASY_UX } from "@/lib/easy-ux";
+import { assessWaybillVerification } from "@/lib/waybill-verification";
 import { formatTranslationTemplate } from "@/lib/runtime-translations";
 import { formatCurrency, formatNumber } from "@/lib/currency";
 import { ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -901,33 +902,11 @@ function GateVerifierDialog({
   ux: (typeof EASY_UX)["en"];
 }) {
   const raw = input.trim();
-  let parsedTicketNo = raw;
-  let scannedHash: string | null = null;
-  let scannedNetKg: number | null = null;
-
-  if (raw.startsWith("{")) {
-    try {
-      const obj = JSON.parse(raw) as { tkt?: string; hash?: string; netKg?: number };
-      if (obj.tkt) parsedTicketNo = String(obj.tkt).trim();
-      if (obj.hash) scannedHash = String(obj.hash).trim();
-      if (typeof obj.netKg === "number") scannedNetKg = obj.netKg;
-    } catch {
-      // treat as plain ticket string
-    }
-  }
-
-  const matched = raw
-    ? tickets.find(
-        (tk) =>
-          tk.ticketNumber.toLowerCase() === parsedTicketNo.toLowerCase() ||
-          tk.qrPayloadHash.toLowerCase() === raw.toLowerCase()
-      ) || null
-    : null;
-
-  const isTampered =
-    Boolean(matched) &&
-    ((scannedHash !== null && scannedHash !== matched!.qrPayloadHash) ||
-      (scannedNetKg !== null && Math.round(scannedNetKg) !== Math.round(matched!.netWeightKg)));
+  const verification = assessWaybillVerification(raw, tickets);
+  const matched = verification.ticket;
+  const isTampered = verification.status === "TAMPERED";
+  const isVerified = verification.status === "VERIFIED";
+  const isPending = verification.status === "PENDING";
 
   return (
     <Dialog label={ux.verifier.title} onClose={onClose}>
@@ -998,13 +977,13 @@ function GateVerifierDialog({
             style={{
               background: isTampered || matched.status === "VOIDED"
                 ? "var(--rose-subtle)"
-                : matched.status === "VOID_PENDING"
+                : !isVerified
                 ? "var(--amber-subtle)"
                 : "var(--green-subtle)",
               border: `1px solid color-mix(in srgb, ${
                 isTampered || matched.status === "VOIDED"
                   ? "var(--rose)"
-                  : matched.status === "VOID_PENDING"
+                  : !isVerified
                   ? "var(--amber)"
                   : "var(--green)"
               } 35%, transparent)`,
@@ -1020,7 +999,7 @@ function GateVerifierDialog({
                   : "var(--green)",
               }}
             >
-              {isTampered || matched.status !== "ACTIVE" ? (
+              {isTampered || !isVerified ? (
                 <ShieldAlert className="h-4 w-4 shrink-0" />
               ) : (
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -1032,6 +1011,10 @@ function GateVerifierDialog({
                   ? ux.verifier.voidedTitle
                   : matched.status === "VOID_PENDING"
                   ? ux.verifier.voidPendingTitle
+                  : isPending
+                  ? ux.verifier.pendingTitle
+                  : !isVerified
+                  ? ux.verifier.lookupTitle
                   : ux.verifier.validTitle}
               </span>
             </div>
@@ -1045,8 +1028,12 @@ function GateVerifierDialog({
               <Row label={t.weighbridge.saltGrade} val={t.grades[matched.saltGrade]} />
               <Row label={t.weighbridge.netKg} val={`${formatNumber(matched.netWeightKg, 0)} ${t.common.kg} (${(matched.netWeightKg / 1000).toFixed(2)} ${t.common.mt})`} mono />
             </div>
-            <div className="mono text-[11px]" style={{ color: isTampered ? "var(--rose)" : "var(--green)" }}>
-              {isTampered ? ux.verifier.sealMismatch : ux.verifier.sealMatched} · {matched.qrPayloadHash}
+            <div className="mono text-[11px]" style={{ color: isTampered ? "var(--rose)" : verification.sealVerified ? "var(--green)" : "var(--amber)" }}>
+              {isTampered
+                ? ux.verifier.sealMismatch
+                : verification.sealVerified
+                ? ux.verifier.sealMatched
+                : ux.verifier.sealUnchecked} · {matched.qrPayloadHash}
             </div>
           </div>
         )}

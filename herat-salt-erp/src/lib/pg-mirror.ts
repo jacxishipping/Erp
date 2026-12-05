@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { getSecret } from "@/lib/auth";
-import { getPgPool } from "@/lib/db";
+import { getPgPool, type PgQueryRunner } from "@/lib/db";
 import {
   fetchMirroredLedgers,
   persistExtractionLogPg,
@@ -8,13 +8,13 @@ import {
   persistWeighbridgeTicketPg,
   voidWeighbridgeTicketPg,
 } from "@/lib/db";
-import { readAppSettings, readOperators } from "@/lib/settings-db";
+import { readAppSettings, readOperators, readTranslationCatalog } from "@/lib/settings-db";
 import type { ErpServerState } from "@/lib/server-store";
+import type { StoreActor } from "@/lib/actor";
 import type {
   ExtractionLog,
   FinancialEntry,
   HseIncident,
-  WeighbridgeTicket,
 } from "@/types/erp";
 
 const TICKET_IDS: Record<string, string> = {
@@ -60,18 +60,8 @@ function extractionId(log: ExtractionLog): string {
   return log.clientSyncId;
 }
 
-async function run(sql: string, params: unknown[] = []): Promise<void> {
-  const pool = getPgPool();
-  if (!pool) return;
-  try {
-    await pool.query(sql, params);
-  } catch (err) {
-    console.error("pg-mirror", err instanceof Error ? err.message : err);
-  }
-}
-
-async function userId(email = OPERATOR): Promise<string | null> {
-  const pool = getPgPool();
+async function userId(email = OPERATOR, runner?: PgQueryRunner): Promise<string | null> {
+  const pool = runner ?? getPgPool();
   if (!pool) return null;
   const res = await pool.query(
     "SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1",
@@ -102,93 +92,17 @@ function assignIdentities(store: ErpServerState) {
   for (const incident of store.hseIncidents) incident.clientSyncId = hseId(incident);
 }
 
-function collapseTickets(store: ErpServerState, remote: WeighbridgeTicket[]) {
-  const byNumber = new Map<string, WeighbridgeTicket>();
-  for (const ticket of store.weighbridgeTickets) {
-    const prev = byNumber.get(ticket.ticketNumber);
-    if (!prev || (ticket.unitPriceAfnPerMt > 0 && prev.unitPriceAfnPerMt <= 0)) {
-      if (prev) copyTicketMoney(ticket, prev);
-      byNumber.set(ticket.ticketNumber, ticket);
-    } else {
-      copyTicketMoney(prev, ticket);
-    }
-  }
-  for (const ticket of remote) {
-    const local =
-      byNumber.get(ticket.ticketNumber) ||
-      [...byNumber.values()].find((item) => item.clientSyncId === ticket.clientSyncId);
-    if (!local) {
-      byNumber.set(ticket.ticketNumber, ticket);
-      continue;
-    }
-    if (local.ticketNumber !== ticket.ticketNumber) {
-      byNumber.delete(local.ticketNumber);
-      local.ticketNumber = ticket.ticketNumber;
-      byNumber.set(ticket.ticketNumber, local);
-    }
-    local.clientSyncId = ticket.clientSyncId || local.clientSyncId;
-    local.saltGrade = ticket.saltGrade;
-    local.paymentMethod = ticket.paymentMethod;
-    local.status = ticket.status;
-    local.voidReason = ticket.voidReason || local.voidReason;
-    local.voidApprovedBy = ticket.voidApprovedBy || local.voidApprovedBy;
-    local.grossWeightKg = ticket.grossWeightKg || local.grossWeightKg;
-    local.tareWeightKg = ticket.tareWeightKg || local.tareWeightKg;
-    local.netWeightKg = ticket.netWeightKg || local.netWeightKg;
-    if (ticket.qrPayloadHash.length === 64) local.qrPayloadHash = ticket.qrPayloadHash;
-    if (ticket.counterpartyName) local.counterpartyName = ticket.counterpartyName;
-    if (ticket.unitPriceAfnPerMt) local.unitPriceAfnPerMt = ticket.unitPriceAfnPerMt;
-    if (ticket.lockedUsdToAfn) local.lockedUsdToAfn = ticket.lockedUsdToAfn;
-    if (ticket.paymentMethod) local.paymentMethod = ticket.paymentMethod;
-    if (ticket.hawalaRef) local.hawalaRef = ticket.hawalaRef;
-    if (ticket.destinationDetail) local.destinationDetail = ticket.destinationDetail;
-    local.syncState = "SYNCED";
-  }
-  store.weighbridgeTickets = [...byNumber.values()];
-}
-
-function copyTicketMoney(target: WeighbridgeTicket, source: WeighbridgeTicket) {
-  if (!target.counterpartyName) target.counterpartyName = source.counterpartyName;
-  if (!target.unitPriceAfnPerMt) target.unitPriceAfnPerMt = source.unitPriceAfnPerMt;
-  if (!target.hawalaRef) target.hawalaRef = source.hawalaRef;
-  if (!target.destinationDetail) target.destinationDetail = source.destinationDetail;
-  if (!target.lockedUsdToAfn) target.lockedUsdToAfn = source.lockedUsdToAfn;
-}
-
-function collapseExtractions(store: ErpServerState, remote: ExtractionLog[]) {
-  const byKey = new Map<string, ExtractionLog>();
-  const keyOf = (log: ExtractionLog) =>
-    `${log.zoneCode}|${log.crewLeadName}|${log.rawTonnageMt}`;
-  for (const log of store.extractionLogs) {
-    log.clientSyncId = extractionId(log);
-    if (!byKey.has(keyOf(log))) byKey.set(keyOf(log), log);
-  }
-  for (const log of remote) {
-    const local = byKey.get(keyOf(log)) || [...byKey.values()].find((item) => item.clientSyncId === log.clientSyncId);
-    if (!local) byKey.set(keyOf(log), log);
-    else {
-      local.clientSyncId = log.clientSyncId;
-      local.rawTonnageMt = log.rawTonnageMt;
-      local.syncState = "SYNCED";
-    }
-  }
-  store.extractionLogs = [...byKey.values()];
-}
-
 export async function reconcileStore(store: ErpServerState): Promise<boolean> {
   const pool = getPgPool();
-  if (!pool) return false;
-  assignIdentities(store);
-  const before = JSON.stringify(store.weighbridgeTickets.map((t) => [t.ticketNumber, t.status, t.clientSyncId]));
+  if (!pool) throw new Error("PostgreSQL is not configured.");
+  const before = JSON.stringify(store);
   const mirrored = await fetchMirroredLedgers();
   if (mirrored) {
-    collapseTickets(store, mirrored.tickets);
-    collapseExtractions(store, mirrored.extractions);
+    store.weighbridgeTickets = mirrored.tickets;
+    store.extractionLogs = mirrored.extractions;
   }
   await pullOperations(store);
-  await pushStore(store);
-  const after = JSON.stringify(store.weighbridgeTickets.map((t) => [t.ticketNumber, t.status, t.clientSyncId]));
-  return before !== after;
+  return before !== JSON.stringify(store);
 }
 
 async function pullOperations(store: ErpServerState) {
@@ -238,14 +152,14 @@ async function pullOperations(store: ErpServerState) {
     ),
   ]);
 
-  try {
-    const settings = await readAppSettings();
-    if (settings) store.appSettings = settings;
-    const operators = await readOperators();
-    if (operators.length > 0) store.operators = operators;
-  } catch (err) {
-    console.error("pg-mirror settings", err instanceof Error ? err.message : err);
-  }
+  const [settings, operators, translationCatalog] = await Promise.all([
+    readAppSettings(),
+    readOperators(),
+    readTranslationCatalog(),
+  ]);
+  if (settings) store.appSettings = settings;
+  store.operators = operators;
+  if (translationCatalog) store.translationCatalog = translationCatalog;
   store.mineExpenses = expenses.rows.map((row) => ({
     expenseCode: String(row.expense_code),
     category: String(row.category),
@@ -279,27 +193,18 @@ async function pullOperations(store: ErpServerState) {
       isActive: Boolean(row.is_active),
     };
   });
-  for (const row of stock.rows) {
-    const item = store.warehouseStock.find(
-      (stockItem) => stockItem.warehouseCode === row.warehouse_code && stockItem.saltGrade === row.salt_grade
-    );
-    if (item) item.quantityMt = num(row.quantity_mt);
-  }
-  for (const row of finance.rows) {
-    const syncId = String(row.client_sync_id || "");
-    if (!syncId) continue;
-    const existing = store.financialLedger.find((entry) => entry.clientSyncId === syncId);
-    if (existing) {
-      existing.counterparty = String(row.counterparty || existing.counterparty);
-      existing.hawalaSarafName = row.hawala_saraf_name || undefined;
-      existing.hawalaCode = row.hawala_code || undefined;
-      existing.bankRef = row.bank_ref || existing.bankRef;
-      existing.recordedAt = new Date(String(row.recorded_at)).toISOString();
-      continue;
-    }
-    store.financialLedger.push({
-      id: `fin-${syncId.slice(0, 8)}`,
-      clientSyncId: syncId,
+  store.warehouseStock = stock.rows.map((row) => ({
+    warehouseId: store.warehouses.find((warehouse) => warehouse.code === String(row.warehouse_code))?.id || "",
+    warehouseCode: String(row.warehouse_code),
+    saltGrade: String(row.salt_grade) as ErpServerState["warehouseStock"][number]["saltGrade"],
+    quantityMt: num(row.quantity_mt),
+    capacityMt: row.capacity_mt === null ? undefined : num(row.capacity_mt),
+  }));
+  store.financialLedger = finance.rows
+    .filter((row) => String(row.client_sync_id || ""))
+    .map((row) => ({
+      id: `fin-${String(row.client_sync_id).slice(0, 8)}`,
+      clientSyncId: String(row.client_sync_id),
       entryType: row.entry_type,
       counterparty: String(row.counterparty || ""),
       currency: row.currency,
@@ -312,14 +217,12 @@ async function pullOperations(store: ErpServerState) {
       bankRef: row.bank_ref || undefined,
       recordedBy: "PostgreSQL",
       recordedAt: new Date(String(row.recorded_at)).toISOString(),
-    });
-  }
-  for (const row of hse.rows) {
-    const syncId = String(row.client_sync_id || "");
-    if (!syncId || store.hseIncidents.some((incident) => incident.clientSyncId === syncId)) continue;
-    store.hseIncidents.push({
-      id: `hse-${syncId.slice(0, 8)}`,
-      clientSyncId: syncId,
+    }));
+  store.hseIncidents = hse.rows
+    .filter((row) => String(row.client_sync_id || ""))
+    .map((row) => ({
+      id: `hse-${String(row.client_sync_id).slice(0, 8)}`,
+      clientSyncId: String(row.client_sync_id),
       zoneCode: String(row.code || ""),
       incidentType: row.incident_type,
       severity: row.severity,
@@ -328,27 +231,12 @@ async function pullOperations(store: ErpServerState) {
       reportedBy: "PostgreSQL",
       reportedAt: new Date(String(row.reported_at)).toISOString(),
       syncState: "SYNCED",
-    });
-  }
-  const customerCodes = new Set(customers.rows.map((row) => String(row.code)));
-  store.customers = store.customers.filter(
-    (customer) => !customer.code.startsWith("CUS-W-") || customerCodes.has(customer.code)
-  );
-  for (const row of customers.rows) {
+    }));
+  store.customers = customers.rows.map((row) => {
     const code = String(row.code);
     const allowedTypes = ["WHOLESALER", "FOOD_PROCESSOR", "GOV_TENDER", "EXPORT_BUYER"] as const;
     const customerType = allowedTypes.find((item) => item === row.customer_type) ?? "WHOLESALER";
-    const existing = store.customers.find((customer) => customer.code === code);
-    if (existing) {
-      existing.companyName = String(row.company_name);
-      existing.customerType = customerType;
-      existing.phone = String(row.phone || "");
-      existing.creditLimitAfn = num(row.credit_limit_afn);
-      existing.outstandingAfn = num(row.outstanding_afn);
-      existing.preferredCurrency = row.preferred_currency === "USD" ? "USD" : "AFN";
-      continue;
-    }
-    store.customers.push({
+    return {
       id: `cust-${code}`,
       code,
       companyName: String(row.company_name),
@@ -357,19 +245,12 @@ async function pullOperations(store: ErpServerState) {
       creditLimitAfn: num(row.credit_limit_afn),
       outstandingAfn: num(row.outstanding_afn),
       preferredCurrency: row.preferred_currency === "USD" ? "USD" : "AFN",
-    });
-  }
-  for (const row of invoices.rows) {
+    };
+  });
+  store.invoices = invoices.rows.map((row) => {
     const invoiceNumber = String(row.invoice_number);
-    const existing = store.invoices.find((invoice) => invoice.invoiceNumber === invoiceNumber);
-    if (existing) {
-      existing.ticketNumber = String(row.ticket_number || existing.ticketNumber);
-      existing.customerName = String(row.company_name);
-      existing.paidAfn = num(row.paid_afn);
-      continue;
-    }
     const status = String(row.status);
-    store.invoices.push({
+    return {
       id: `inv-${invoiceNumber}`,
       invoiceNumber,
       ticketNumber: String(row.ticket_number || ""),
@@ -380,9 +261,9 @@ async function pullOperations(store: ErpServerState) {
       lockedUsdToAfn: num(row.locked_usd_to_afn),
       status: status === "PAID" || status === "PARTIAL" ? status : "ISSUED",
       issuedAt: new Date(String(row.issued_at)).toISOString(),
-    });
-  }
-  for (const row of payroll.rows) {
+    };
+  });
+  store.payrollRecords = payroll.rows.map((row) => {
     const employeeCode = String(row.employee_code);
     const days = Number(row.days_worked) || 0;
     const daily = num(row.daily_wage_afn);
@@ -390,8 +271,9 @@ async function pullOperations(store: ErpServerState) {
     const advances = num(row.advances_deduction_afn);
     const salaryStatus = row.salary_status === "PAID" ? "PAID" : "UNPAID";
     const earned = Math.max(0, Math.round((days * daily + bonus - advances) * 100) / 100);
-    const existing = store.payrollRecords.find((employee) => employee.employeeCode === employeeCode);
-    const next = {
+    return {
+      id: `emp-${employeeCode}`,
+      employeeCode,
       fullName: String(row.full_name),
       tazkiraNo: String(row.tazkira_no),
       roleTitle: String(row.role_title),
@@ -403,21 +285,8 @@ async function pullOperations(store: ErpServerState) {
       salaryStatus: salaryStatus as "PAID" | "UNPAID",
       netPayableAfn: salaryStatus === "PAID" ? 0 : earned,
     };
-    if (existing) {
-      Object.assign(existing, next);
-      continue;
-    }
-    store.payrollRecords.push({
-      id: `emp-${employeeCode}`,
-      employeeCode,
-      ...next,
-    });
-  }
-  try {
-    await pullDesktopModules(store);
-  } catch (err) {
-    console.error("pg-mirror desktop modules", err instanceof Error ? err.message : err);
-  }
+  });
+  await pullDesktopModules(store);
 }
 
 const SALT_GRADES = new Set([
@@ -582,12 +451,12 @@ async function pullDesktopModules(store: ErpServerState) {
               downtime_hours_month, COALESCE(last_note, '') AS last_note
        FROM equipment_fleet
        ORDER BY asset_code`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT id::text, code, name_en, name_fa, name_ps, location_type, capacity_mt
        FROM warehouses
        ORDER BY code`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT b.id::text, b.batch_code, b.intake_tonnage_mt, b.output_tonnage_mt,
               b.salt_grade::text, b.iodine_ppm, b.moisture_after_pct,
@@ -597,34 +466,34 @@ async function pullDesktopModules(store: ErpServerState) {
        JOIN warehouses w ON w.id = b.warehouse_id
        LEFT JOIN users u ON u.id = b.supervisor_id
        ORDER BY b.processed_at DESC`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT id::text, transfer_code, transfer_type, from_warehouse, to_warehouse,
               salt_grade::text, quantity_mt, COALESCE(reason, '') AS reason, created_at
        FROM inventory_transfers
        ORDER BY created_at DESC`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT id::text, period_label, extracted_mt, exported_mt,
               royalty_rate_afn_mt, total_royalty_afn,
               COALESCE(customs_border_ref, '') AS customs_border_ref, status::text
        FROM momp_royalty_assessments
        ORDER BY period_label DESC`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT id::text, client_sync_id::text, employee_code, full_name,
               shift_code, method, check_in_at, status::text
        FROM attendance_records
        ORDER BY check_in_at DESC`
-    ).catch(() => ({ rows: [] })),
+    ),
     pool.query(
       `SELECT id::text, employee_code, full_name, items, issued_date::text, inspector
        FROM ppe_issuances
        ORDER BY issued_date DESC`
-    ).catch(() => ({ rows: [] })),
+    ),
   ]);
 
-  if (fleet.rows.length > 0) {
+  {
     store.fleetAssets = fleet.rows.map((row) => ({
       id: String(row.id || `flt-${row.asset_code}`),
       assetCode: String(row.asset_code),
@@ -643,7 +512,7 @@ async function pullDesktopModules(store: ErpServerState) {
     }));
   }
 
-  if (warehouses.rows.length > 0) {
+  {
     store.warehouses = warehouses.rows.map((row) => ({
       id: String(row.id),
       code: String(row.code),
@@ -657,7 +526,7 @@ async function pullDesktopModules(store: ErpServerState) {
     }));
   }
 
-  if (batches.rows.length > 0) {
+  {
     store.processingBatches = batches.rows
       .filter((row) => SALT_GRADES.has(String(row.salt_grade)))
       .map((row) => {
@@ -680,7 +549,7 @@ async function pullDesktopModules(store: ErpServerState) {
       });
   }
 
-  if (transfers.rows.length > 0) {
+  {
     store.inventoryTransfers = transfers.rows
       .filter((row) => SALT_GRADES.has(String(row.salt_grade)))
       .map((row) => ({
@@ -697,7 +566,7 @@ async function pullDesktopModules(store: ErpServerState) {
       }));
   }
 
-  if (royalties.rows.length > 0) {
+  {
     store.mompRoyalties = royalties.rows.map((row) => ({
       id: String(row.id || `momp-${row.period_label}`),
       periodLabel: String(row.period_label),
@@ -712,7 +581,7 @@ async function pullDesktopModules(store: ErpServerState) {
     }));
   }
 
-  if (attendance.rows.length > 0) {
+  {
     store.attendanceRecords = attendance.rows.map((row) => ({
       id: String(row.id || `att-${String(row.client_sync_id).slice(0, 8)}`),
       clientSyncId: String(row.client_sync_id),
@@ -730,7 +599,7 @@ async function pullDesktopModules(store: ErpServerState) {
     }));
   }
 
-  if (ppe.rows.length > 0) {
+  {
     store.ppeIssuances = ppe.rows.map((row) => ({
       id: String(row.id),
       employeeCode: String(row.employee_code),
@@ -742,11 +611,31 @@ async function pullDesktopModules(store: ErpServerState) {
   }
 }
 
-async function pushStore(store: ErpServerState): Promise<void> {
-  if (!getPgPool()) return;
+export async function pushStore(store: ErpServerState, runner?: PgQueryRunner, complete = false): Promise<void> {
+  if (!runner) {
+    const pool = getPgPool();
+    if (!pool) throw new Error("PostgreSQL is not configured.");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(784512342)");
+      await pushStore(store, client);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+    return;
+  }
+  const queryRunner = runner;
+  const run = async (sql: string, params: unknown[] = []): Promise<void> => {
+    await queryRunner.query(sql, params);
+  };
   assignIdentities(store);
-  const actor = (await userId()) || "";
-  if (!actor) return;
+  const actor = (await userId(OPERATOR, queryRunner)) || "";
+  if (!actor) throw new Error("No active owner is available for PostgreSQL attribution.");
 
   for (const zone of store.zones) {
     await run(
@@ -781,6 +670,20 @@ async function pushStore(store: ErpServerState): Promise<void> {
     );
   }
 
+  for (const warehouse of store.warehouses) {
+    await run(
+      `INSERT INTO warehouses (code, name_en, name_fa, name_ps, location_type, capacity_mt)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (code) DO UPDATE SET
+         name_en = EXCLUDED.name_en,
+         name_fa = EXCLUDED.name_fa,
+         name_ps = EXCLUDED.name_ps,
+         location_type = EXCLUDED.location_type,
+         capacity_mt = EXCLUDED.capacity_mt`,
+      [warehouse.code, warehouse.nameEn, warehouse.nameFa, warehouse.namePs, warehouse.locationType, warehouse.capacityMt]
+    );
+  }
+
   await run(
     `INSERT INTO exchange_rates (rate_date, usd_to_afn, source)
      VALUES (CURRENT_DATE, $1, 'ERP')
@@ -812,7 +715,7 @@ async function pushStore(store: ErpServerState): Promise<void> {
 
   for (const ticket of store.weighbridgeTickets) {
     const status = ticket.status === "VOIDED" ? "VOID_PENDING" : ticket.status;
-    try {
+    {
       await persistWeighbridgeTicketPg({
         clientSyncId: ticket.clientSyncId,
         ticketNumber: ticket.ticketNumber,
@@ -837,22 +740,20 @@ async function pushStore(store: ErpServerState): Promise<void> {
         unitPriceAfnPerMt: ticket.unitPriceAfnPerMt,
         lockedUsdToAfn: ticket.lockedUsdToAfn,
         status,
-      });
+      }, queryRunner);
       if (ticket.status === "VOID_PENDING" || ticket.status === "VOIDED") {
         await voidWeighbridgeTicketPg({
           ticketNumber: ticket.ticketNumber,
           status: ticket.status,
           reason: ticket.voidReason || "Void recorded in the ERP ledger",
           approverEmail: ticket.status === "VOIDED" ? OPERATOR : undefined,
-        });
+        }, queryRunner);
       }
-    } catch (err) {
-      console.error("pg-mirror ticket", err instanceof Error ? err.message : err);
     }
   }
 
   for (const log of store.extractionLogs) {
-    try {
+    {
       await persistExtractionLogPg({
         clientSyncId: log.clientSyncId,
         zoneCode: log.zoneCode,
@@ -866,9 +767,7 @@ async function pushStore(store: ErpServerState): Promise<void> {
         moisturePct: log.moisturePct,
         offlineCreatedAt: log.offlineCreatedAt,
         operatorEmail: OPERATOR,
-      });
-    } catch (err) {
-      console.error("pg-mirror extraction", err instanceof Error ? err.message : err);
+      }, queryRunner);
     }
   }
 
@@ -961,8 +860,52 @@ async function pushStore(store: ErpServerState): Promise<void> {
     );
   }
 
-  const rate = await getPgPool()!.query("SELECT id FROM exchange_rates ORDER BY rate_date DESC LIMIT 1");
+  const rate = await queryRunner.query("SELECT id FROM exchange_rates ORDER BY rate_date DESC LIMIT 1");
   const rateId = rate.rows[0]?.id ? String(rate.rows[0].id) : null;
+
+  if (complete) {
+  for (const account of store.glAccounts) {
+    await run(
+      `INSERT INTO chart_of_accounts (code, name, account_type)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, account_type = EXCLUDED.account_type`,
+      [account.code, account.name, account.accountType]
+    );
+  }
+
+  for (const journal of store.journals) {
+    const saved = await queryRunner.query(
+      `INSERT INTO journal_entries (entry_number, entry_date, memo, posted_by)
+       VALUES ($1,$2,$3,$4::uuid)
+       ON CONFLICT (entry_number) DO UPDATE SET entry_date = EXCLUDED.entry_date, memo = EXCLUDED.memo
+       RETURNING id`,
+      [journal.entryNumber, journal.entryDate, journal.memo, actor]
+    );
+    const journalId = saved.rows[0]?.id;
+    if (!journalId) throw new Error(`Unable to restore journal ${journal.entryNumber}.`);
+    await run("DELETE FROM journal_lines WHERE journal_id = $1", [journalId]);
+    await run(
+      `INSERT INTO journal_lines (journal_id, account_code, debit_afn, credit_afn)
+       VALUES ($1,$2,$3,0), ($1,$4,0,$3)`,
+      [journalId, journal.debitAccountCode, journal.amountAfn, journal.creditAccountCode]
+    );
+  }
+
+  for (const expense of store.mineExpenses) {
+    await run(
+      `INSERT INTO mine_expenses (
+         expense_code, category, description, payee, amount_afn,
+         payment_account_code, receipt_ref, recorded_by, created_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::uuid,$9)
+       ON CONFLICT (expense_code) DO UPDATE SET
+         category = EXCLUDED.category, description = EXCLUDED.description,
+         payee = EXCLUDED.payee, amount_afn = EXCLUDED.amount_afn,
+         payment_account_code = EXCLUDED.payment_account_code, receipt_ref = EXCLUDED.receipt_ref`,
+      [expense.expenseCode, expense.category, expense.description, expense.payee, expense.amountAfn, expense.paymentAccountCode, expense.receiptRef || null, actor, expense.recordedAt]
+    );
+  }
+  }
+
   for (const invoice of store.invoices) {
     if (!rateId || invoice.quantityMt <= 0) continue;
     await run(
@@ -994,10 +937,8 @@ async function pushStore(store: ErpServerState): Promise<void> {
   }
 
   for (const entry of store.financialLedger) {
-    try {
-      await persistFinancialEntryPg({ ...entry, clientSyncId: entry.clientSyncId }, OPERATOR);
-    } catch (err) {
-      console.error("pg-mirror finance", err instanceof Error ? err.message : err);
+    {
+      await persistFinancialEntryPg({ ...entry, clientSyncId: entry.clientSyncId }, OPERATOR, queryRunner);
     }
   }
 
@@ -1086,10 +1027,199 @@ async function pushStore(store: ErpServerState): Promise<void> {
       ]
     );
   }
+
+  if (complete) {
+  for (const bill of store.supplierBills) {
+    await run(
+      `INSERT INTO supplier_bills (bill_number, supplier_name, category, amount_afn, due_date, status, payment_ref)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (bill_number) DO UPDATE SET
+         supplier_name = EXCLUDED.supplier_name, category = EXCLUDED.category,
+         amount_afn = EXCLUDED.amount_afn, due_date = EXCLUDED.due_date,
+         status = EXCLUDED.status, payment_ref = EXCLUDED.payment_ref`,
+      [bill.billNumber, bill.supplierName, bill.category, bill.amountAfn, bill.dueDate, bill.status, bill.paymentRef || null]
+    );
+  }
+
+  for (const test of store.qcLabTests) {
+    await run(
+      `INSERT INTO qc_lab_tests (
+         test_code, batch_code, salt_grade, nacl_purity_pct, moisture_pct,
+         iodine_ppm, insoluble_pct, status, tested_by, tested_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (test_code) DO UPDATE SET
+         batch_code = EXCLUDED.batch_code, salt_grade = EXCLUDED.salt_grade,
+         nacl_purity_pct = EXCLUDED.nacl_purity_pct, moisture_pct = EXCLUDED.moisture_pct,
+         iodine_ppm = EXCLUDED.iodine_ppm, insoluble_pct = EXCLUDED.insoluble_pct,
+         status = EXCLUDED.status, tested_by = EXCLUDED.tested_by, tested_at = EXCLUDED.tested_at`,
+      [test.testCode, test.batchCode, test.saltGrade, test.naClPurityPct, test.moisturePct, test.iodinePpm, test.insolublePct, test.status, test.testedBy, test.testedAt]
+    );
+  }
+
+  for (const shipment of store.exportShipments) {
+    await run(
+      `INSERT INTO export_shipments (
+         shipment_code, customs_decl_no, border_post, buyer_name, truck_plate,
+         tonnage_mt, freight_afn, status, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (shipment_code) DO UPDATE SET
+         customs_decl_no = EXCLUDED.customs_decl_no, border_post = EXCLUDED.border_post,
+         buyer_name = EXCLUDED.buyer_name, truck_plate = EXCLUDED.truck_plate,
+         tonnage_mt = EXCLUDED.tonnage_mt, freight_afn = EXCLUDED.freight_afn,
+         status = EXCLUDED.status, updated_at = EXCLUDED.updated_at`,
+      [shipment.shipmentCode, shipment.customsDeclNo, shipment.borderPost, shipment.buyerName, shipment.truckPlate, shipment.tonnageMt, shipment.freightAfn, shipment.status, shipment.updatedAt]
+    );
+  }
+
+  for (const item of store.consumables) {
+    await run(
+      `INSERT INTO consumable_items (sku_code, item_name, category, unit, stock_qty, reorder_level, unit_cost_afn)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (sku_code) DO UPDATE SET
+         item_name = EXCLUDED.item_name, category = EXCLUDED.category, unit = EXCLUDED.unit,
+         stock_qty = EXCLUDED.stock_qty, reorder_level = EXCLUDED.reorder_level,
+         unit_cost_afn = EXCLUDED.unit_cost_afn, updated_at = NOW()`,
+      [item.skuCode, item.itemName, item.category, item.unit, item.stockQty, item.reorderLevel, item.unitCostAfn]
+    );
+  }
+
+  for (const obligation of store.governmentObligations) {
+    await run(
+      `INSERT INTO government_obligations (
+         obligation_code, title, obligation_type, category, ministry_or_agency,
+         budget_or_due_afn, paid_or_spent_afn, due_date, status, reference_doc
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (obligation_code) DO UPDATE SET
+         title = EXCLUDED.title, obligation_type = EXCLUDED.obligation_type,
+         category = EXCLUDED.category, ministry_or_agency = EXCLUDED.ministry_or_agency,
+         budget_or_due_afn = EXCLUDED.budget_or_due_afn,
+         paid_or_spent_afn = EXCLUDED.paid_or_spent_afn, due_date = EXCLUDED.due_date,
+         status = EXCLUDED.status, reference_doc = EXCLUDED.reference_doc, updated_at = NOW()`,
+      [obligation.obligationCode, obligation.title, obligation.obligationType, obligation.category, obligation.ministryOrAgency, obligation.budgetOrDueAfn, obligation.paidOrSpentAfn, obligation.dueDate, obligation.status, obligation.referenceDoc || null]
+    );
+  }
+  }
 }
 
 let pushChain: Promise<void> = Promise.resolve();
 
 export function schedulePgPush(store: ErpServerState) {
-  pushChain = pushChain.then(() => pushStore(store)).catch(() => undefined);
+  const snapshot = structuredClone(store);
+  pushChain = pushChain.catch(() => undefined).then(() => pushStore(snapshot));
+  void pushChain.catch((error) => {
+    console.error("pg-mirror push failed", error instanceof Error ? error.message : error);
+  });
+}
+
+export async function flushPgPush(): Promise<void> {
+  try {
+    await pushChain;
+  } catch (error) {
+    pushChain = Promise.resolve();
+    throw error;
+  }
+}
+
+export async function restoreStoreSnapshotPg(
+  store: ErpServerState,
+  actor: StoreActor,
+  replace = false
+): Promise<void> {
+  await flushPgPush();
+  const pool = getPgPool();
+  if (!pool) throw new Error("PostgreSQL is not configured.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(784512342)");
+    await client.query("SELECT set_config('erp.actor_id', $1, true)", [actor.id]);
+    if (replace) {
+      await client.query("ALTER TABLE weighbridge_tickets DISABLE TRIGGER USER");
+      await client.query("ALTER TABLE financial_ledger DISABLE TRIGGER USER");
+      for (const table of [
+        "journal_lines",
+        "journal_entries",
+        "invoices",
+        "financial_ledger",
+        "processing_batches",
+        "inventory_transfers",
+        "warehouse_stock",
+        "hse_incidents",
+        "extraction_logs",
+        "attendance_records",
+        "ppe_issuances",
+        "momp_royalty_assessments",
+        "supplier_bills",
+        "qc_lab_tests",
+        "export_shipments",
+        "consumable_items",
+        "government_obligations",
+        "mine_expenses",
+        "employees",
+        "weighbridge_tickets",
+        "tonnage_contracts",
+        "customers",
+        "equipment_fleet",
+        "mine_zones",
+        "chart_of_accounts",
+      ]) {
+        await client.query(`DELETE FROM ${table}`);
+      }
+      await client.query(
+        "DELETE FROM warehouses w WHERE NOT EXISTS (SELECT 1 FROM inventory_ledger i WHERE i.warehouse_id = w.id)"
+      );
+    }
+    await pushStore(store, client, true);
+    if (replace) {
+      await client.query("ALTER TABLE weighbridge_tickets ENABLE TRIGGER USER");
+      await client.query("ALTER TABLE financial_ledger ENABLE TRIGGER USER");
+    }
+    await client.query(
+      `INSERT INTO app_settings (
+         id, company_name, momp_license_no, tax_id_tin, scale_device_id,
+         momp_royalty_rate_afn_mt, default_margin_pct
+       ) VALUES (1,$1,$2,$3,$4,$5,$6)
+       ON CONFLICT (id) DO UPDATE SET
+         company_name = EXCLUDED.company_name,
+         momp_license_no = EXCLUDED.momp_license_no,
+         tax_id_tin = EXCLUDED.tax_id_tin,
+         scale_device_id = EXCLUDED.scale_device_id,
+         momp_royalty_rate_afn_mt = EXCLUDED.momp_royalty_rate_afn_mt,
+         default_margin_pct = EXCLUDED.default_margin_pct,
+         updated_at = NOW()`,
+      [
+        store.appSettings.companyName,
+        store.appSettings.mompLicenseNo,
+        store.appSettings.taxIdTin,
+        store.appSettings.scaleDeviceId,
+        store.appSettings.mompRoyaltyRateAfnPerMt,
+        store.appSettings.defaultMarginPct,
+      ]
+    );
+    for (const operator of store.operators) {
+      await client.query(
+        `INSERT INTO users (full_name, email, role, password_hash, is_active, phone)
+         VALUES ($2,$1,$3::user_role,'DISABLED',$4,$5)
+         ON CONFLICT (email) DO UPDATE SET
+           full_name = EXCLUDED.full_name, role = EXCLUDED.role,
+           is_active = EXCLUDED.is_active, phone = EXCLUDED.phone, updated_at = NOW()`,
+        [operator.email, operator.fullName, operator.role, operator.isActive, operator.phone || null]
+      );
+    }
+    await client.query(
+      `INSERT INTO audit_logs (table_name, record_id, action, new_data, actor_id)
+       VALUES ('erp_store', $1, 'ADMIN_RESTORE_BACKUP', $2::jsonb, $3::uuid)`,
+      [
+        `BACKUP-${new Date().toISOString().slice(0, 10)}`,
+        JSON.stringify({ restoredAt: new Date().toISOString(), actor: actor.email }),
+        actor.id,
+      ]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

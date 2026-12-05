@@ -5,7 +5,7 @@ import { ensureStoreHydrated } from "@/lib/server-store";
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     if (actor.role !== "MINE_OWNER") {
       return NextResponse.json(
         { error: "RBAC: Only the Mine Owner (Admin) can edit or delete records." },

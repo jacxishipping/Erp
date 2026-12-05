@@ -40,6 +40,13 @@ flowchart TB
 3. **Idempotent Batch Reconciliation:** Upon reconnection, the Sync Engine posts queued records to `/api/v1/sync/batch`. PostgreSQL uses `ON CONFLICT (client_sync_id) DO NOTHING` to guarantee zero duplicate tickets or extraction tonnage.
 4. **Server Timestamping:** The server records `synced_at = NOW()` while preserving `offline_created_at` for accurate shift/daily reporting.
 
+### Runtime Consistency, Authentication & Restore
+
+- PostgreSQL is the authoritative runtime store. Each API request awaits any queued transactional mirror write and rehydrates from PostgreSQL; `data/erp-store.json` is only a local snapshot cache.
+- Bearer tokens select an identity, but every protected request rechecks the active user, current display name, and current role in PostgreSQL. Deactivation and role changes therefore take effect on the next request.
+- Full JSON backups restore application collections in one PostgreSQL transaction. Partial backups use transactional merge semantics. Immutable audit history, existing password hashes, and warehouse identities referenced by the inventory ledger are preserved; newly imported operators start with disabled credentials.
+- Waybills use a shared JSON payload (`tkt`, `plate`, `netKg`, `hash`). Synced tickets carry a full 64-character HMAC-SHA256 seal. `OFFLINE-*` markers are local pending identifiers, not proof of authenticity; Android and web verification require an exact ticket, plate, weight, and seal match before reporting a verified QR.
+
 ## 3. Anti-Fraud Weighbridge (Kanta) Flow
 
 ```mermaid

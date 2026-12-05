@@ -12,7 +12,7 @@ import {
   persistWeighbridgeTicketPg,
   voidWeighbridgeTicketPg,
 } from "@/lib/db";
-import { reconcileStore, schedulePgPush } from "@/lib/pg-mirror";
+import { flushPgPush, reconcileStore, schedulePgPush } from "@/lib/pg-mirror";
 import {
   AppSettings,
   AttendanceRecord,
@@ -758,15 +758,6 @@ const initialState: ErpServerState = {
 
 const STORE_PATH = path.join(process.cwd(), "data", "erp-store.json");
 
-function containsDemo(state: ErpServerState): boolean {
-  return (
-    state.weighbridgeTickets.some((ticket) => ticket.ticketNumber.startsWith("KNT-")) ||
-    state.customers.some((customer) => customer.code === "CUS-EXP-001") ||
-    state.fleetAssets.some((asset) => asset.assetCode === "EXC-CAT336-02") ||
-    state.payrollRecords.some((row) => row.employeeCode === "EMP-GHR-011")
-  );
-}
-
 function stripDemo(state: ErpServerState) {
   state.weighbridgeTickets = state.weighbridgeTickets.filter(
     (ticket) => !ticket.ticketNumber.startsWith("KNT-")
@@ -798,16 +789,20 @@ function stripDemo(state: ErpServerState) {
 
 function loadPersistedState(): ErpServerState {
   let state: ErpServerState;
+  let isFreshState = false;
   try {
     const parsed = JSON.parse(fs.readFileSync(STORE_PATH, "utf8")) as ErpServerState;
-    state =
-      parsed && Array.isArray(parsed.weighbridgeTickets) && Array.isArray(parsed.zones)
-        ? parsed
-        : structuredClone(initialState);
+    if (parsed && Array.isArray(parsed.weighbridgeTickets) && Array.isArray(parsed.zones)) {
+      state = parsed;
+    } else {
+      state = structuredClone(initialState);
+      isFreshState = true;
+    }
   } catch {
     state = structuredClone(initialState);
+    isFreshState = true;
   }
-  if (containsDemo(state)) stripDemo(state);
+  if (isFreshState) stripDemo(state);
   if (!Array.isArray(state.mineExpenses)) state.mineExpenses = [];
   if (!state.appSettings) state.appSettings = { ...DEFAULT_APP_SETTINGS };
   if (!state.translationCatalog) state.translationCatalog = { en: {}, fa: {}, ps: {} };
@@ -826,14 +821,15 @@ function loadPersistedState(): ErpServerState {
   return state;
 }
 
-export function persistErpStore(sync = true) {
+export function persistErpStore(sync = true, strict = false) {
   try {
     fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
     const tmp = `${STORE_PATH}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(erpStore));
     fs.renameSync(tmp, STORE_PATH);
-  } catch {
-    // The hosted app cannot write the local file. Postgres still has the change.
+  } catch (error) {
+    if (strict) throw error;
+    console.error("erp-store snapshot write failed", error instanceof Error ? error.message : error);
   }
   if (sync) schedulePgPush(erpStore);
 }
@@ -843,25 +839,18 @@ export const erpStore: ErpServerState = globalForErp.erpStore ?? loadPersistedSt
 globalForErp.erpStore = erpStore;
 
 let hydration: Promise<void> | null = null;
-let storeHydrated = false;
-let nextHydrationAttemptAt = 0;
 
 export function ensureStoreHydrated(): Promise<void> {
-  if (storeHydrated || !getPgPool()) return Promise.resolve();
+  if (!getPgPool()) return Promise.reject(new Error("PostgreSQL is not configured."));
   if (hydration) return hydration;
-  if (Date.now() < nextHydrationAttemptAt) return Promise.resolve();
 
   hydration = (async () => {
-    try {
-      const changed = await reconcileStore(erpStore);
-      if (changed) persistErpStore(false);
-      storeHydrated = true;
-    } catch {
-      nextHydrationAttemptAt = Date.now() + 5000;
-    } finally {
-      hydration = null;
-    }
-  })();
+    await flushPgPush();
+    const changed = await reconcileStore(erpStore);
+    if (changed) persistErpStore(false);
+  })().finally(() => {
+    hydration = null;
+  });
   return hydration;
 }
 

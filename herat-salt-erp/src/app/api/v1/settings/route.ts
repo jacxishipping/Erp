@@ -15,7 +15,7 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     if (actor.role !== "MINE_OWNER") {
       return NextResponse.json({ error: "RBAC: Only the mine owner can open settings." }, { status: 403 });
     }
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = await request.json();
     const section = String(body.section || "");

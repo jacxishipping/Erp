@@ -1,6 +1,7 @@
 import { StoreActor } from "@/lib/actor";
 import { erpStore, persistErpStore, type ErpServerState } from "@/lib/server-store";
 import { DEFAULT_APP_SETTINGS, type AppSettings, type OperatorAccount } from "@/types/erp";
+import { restoreStoreSnapshotPg } from "@/lib/pg-mirror";
 
 const RESTORABLE_ARRAY_KEYS = [
   "zones",
@@ -28,7 +29,6 @@ const RESTORABLE_ARRAY_KEYS = [
   "attendanceRecords",
   "ppeIssuances",
   "hseIncidents",
-  "auditLogs",
 ] as const;
 
 type RestorableArrayKey = (typeof RESTORABLE_ARRAY_KEYS)[number];
@@ -77,6 +77,7 @@ export async function restoreErpBackup(
   restoredCollections: number;
   totalRecords: number;
   collections: string[];
+  mode: "replace" | "merge";
 }> {
   if (actor.role !== "MINE_OWNER") {
     throw new Error("RBAC: Only the Mine Owner (Admin) can restore backups.");
@@ -120,7 +121,8 @@ export async function restoreErpBackup(
   }
 
   let totalRecords = 0;
-  const writableStore = erpStore as unknown as Record<string, unknown>;
+  const nextStore = structuredClone(erpStore);
+  const writableStore = nextStore as unknown as Record<string, unknown>;
   for (const key of matchedKeys) {
     const list = (normalized[key] as Record<string, unknown>[]).map((item) => ({ ...item }));
     writableStore[key] = list;
@@ -130,17 +132,17 @@ export async function restoreErpBackup(
   if (normalized.usdToAfn !== undefined) {
     const rate = Number(normalized.usdToAfn);
     if (Number.isFinite(rate) && rate > 1 && rate < 10000) {
-      erpStore.usdToAfn = rate;
+      nextStore.usdToAfn = rate;
     }
   }
 
   if (normalized.appSettings !== undefined) {
-    erpStore.appSettings = sanitizeSettings(normalized.appSettings, erpStore.appSettings);
+    nextStore.appSettings = sanitizeSettings(normalized.appSettings, nextStore.appSettings);
   }
 
   // If operators are included in backup, merge without locking out existing MINE_OWNER accounts
   if (Array.isArray(normalized.operators)) {
-    const existingOwners = erpStore.operators.filter((op) => op.role === "MINE_OWNER");
+    const existingOwners = nextStore.operators.filter((op) => op.role === "MINE_OWNER");
     const importedOps: OperatorAccount[] = [];
     for (const rawOp of normalized.operators) {
       if (!isPlainObject(rawOp)) continue;
@@ -157,21 +159,25 @@ export async function restoreErpBackup(
       });
     }
     for (const owner of existingOwners) {
-      if (!importedOps.some((op) => op.email.toLowerCase() === owner.email.toLowerCase())) {
+      const importedOwner = importedOps.find((op) => op.email.toLowerCase() === owner.email.toLowerCase());
+      if (!importedOwner) {
         importedOps.unshift(owner);
+      } else {
+        importedOwner.role = "MINE_OWNER";
+        importedOwner.isActive = true;
       }
     }
     if (importedOps.length > 0) {
-      erpStore.operators = importedOps;
+      nextStore.operators = importedOps;
     }
   }
 
   // Ensure weeklySeries remains an array
-  if (!Array.isArray((erpStore as ErpServerState).weeklySeries)) {
-    erpStore.weeklySeries = [];
+  if (!Array.isArray((nextStore as ErpServerState).weeklySeries)) {
+    nextStore.weeklySeries = [];
   }
 
-  erpStore.auditLogs.unshift({
+  nextStore.auditLogs.unshift({
     id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     tableName: "erp_store",
     recordRef: `BACKUP-${new Date().toISOString().slice(0, 10)}`,
@@ -182,11 +188,15 @@ export async function restoreErpBackup(
     createdAt: new Date().toISOString(),
   });
 
-  persistErpStore(true);
+  const mode = RESTORABLE_ARRAY_KEYS.every((key) => matchedKeys.includes(key)) ? "replace" : "merge";
+  await restoreStoreSnapshotPg(nextStore, actor, mode === "replace");
+  Object.assign(erpStore, nextStore);
+  persistErpStore(false, true);
 
   return {
     restoredCollections: matchedKeys.length,
     totalRecords,
     collections: matchedKeys,
+    mode,
   };
 }

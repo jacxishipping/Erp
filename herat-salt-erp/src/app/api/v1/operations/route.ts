@@ -22,7 +22,7 @@ const PAYROLL = new Set(["labor", "advance", "pay-salary", "pay-all"]);
 
 export async function POST(request: Request) {
   try {
-    const actor = requireActor(request);
+    const actor = await requireActor(request);
     await ensureStoreHydrated();
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action || "");

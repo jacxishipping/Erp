@@ -2,33 +2,68 @@ package af.heratsalt.erp.util
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import java.security.MessageDigest
+
+data class WaybillQrPayload(
+    val ticketNumber: String,
+    val truckPlate: String,
+    val netWeightKg: Double,
+    val hash: String,
+) {
+    val hasServerSeal: Boolean
+        get() = QrCodeUtil.isServerSeal(hash)
+
+    fun matches(ticket: af.heratsalt.erp.model.WeighbridgeTicket): Boolean =
+        ticketNumber.equals(ticket.ticketNumber, ignoreCase = true) &&
+            truckPlate.equals(ticket.truckPlate, ignoreCase = true) &&
+            netWeightKg.toLong() == ticket.netWeightKg.toLong() &&
+            hash.equals(ticket.qrPayloadHash, ignoreCase = true)
+}
 
 object QrCodeUtil {
-    /**
-     * Deterministic SHA-256 verification hash matching the waybill anti-fraud contract.
-     */
-    fun computeWaybillHash(
-        ticketNumber: String,
-        truckPlate: String,
-        netWeightKg: Double,
-        weighOutAt: String,
-    ): String {
-        val raw = "$ticketNumber|${truckPlate.trim().uppercase()}|${netWeightKg.toLong()}|$weighOutAt"
-        val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02X".format(it) }.take(24)
-    }
+    fun createPendingWaybillHash(clientSyncId: String): String =
+        "OFFLINE-${clientSyncId.replace("-", "").take(12).uppercase()}"
+
+    fun isServerSeal(hash: String): Boolean = hash.matches(Regex("^[0-9A-Fa-f]{64}$"))
 
     fun buildQrPayload(
         ticketNumber: String,
         truckPlate: String,
         netWeightKg: Double,
         hash: String,
-    ): String = "HSM-KANTA|$ticketNumber|$truckPlate|${netWeightKg.toLong()}KG|$hash"
+    ): String = JsonObject().apply {
+        addProperty("tkt", ticketNumber)
+        addProperty("plate", truckPlate)
+        addProperty("netKg", netWeightKg.toLong())
+        addProperty("hash", hash)
+    }.toString()
+
+    fun parseWaybillPayload(raw: String): WaybillQrPayload? {
+        val cleaned = raw.trim()
+        if (cleaned.startsWith("{")) {
+            try {
+                val json = JsonParser.parseString(cleaned).asJsonObject
+                val ticketNumber = json.get("tkt")?.asString?.trim() ?: return null
+                val truckPlate = json.get("plate")?.asString?.trim() ?: return null
+                val hash = json.get("hash")?.asString?.trim() ?: return null
+                val netElement = json.get("netKg") ?: return null
+                if (!netElement.isJsonPrimitive || !netElement.asJsonPrimitive.isNumber) return null
+                return WaybillQrPayload(ticketNumber, truckPlate, netElement.asDouble, hash)
+            } catch (_: Exception) {
+                return null
+            }
+        }
+
+        val parts = cleaned.split("|")
+        if (parts.size != 5 || (parts[0] != "HSM-KANTA" && parts[0] != "HERAT-SALT")) return null
+        val netWeightKg = parts[3].removeSuffix("KG").removeSuffix("kg").toDoubleOrNull() ?: return null
+        return WaybillQrPayload(parts[1], parts[2], netWeightKg, parts[4])
+    }
 
     fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
         val hints = mapOf(
