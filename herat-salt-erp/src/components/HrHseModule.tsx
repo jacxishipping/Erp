@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncForm } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { HardHat, Plus, ShieldAlert, Users } from "lucide-react";
@@ -15,16 +16,18 @@ interface HrHseModuleProps {
   t: TranslationDict; t2: Phase2Dict; lang?: LangCode; currency: CurrencyCode; usdToAfn: number; role: UserRole;
   zones: MineZone[]; payrollRecords: EmployeePayrollRecord[]; attendanceRecords?: AttendanceRecord[];
   ppeIssuances?: PpeIssuance[]; hseIncidents: HseIncident[];
+  laborDeskSlot?: React.ReactNode;
   onCreateIncident: (incident: Omit<HseIncident, "id" | "reportedAt">) => Promise<void>;
   onCheckInAttendance?: (rec: Omit<AttendanceRecord, "id" | "syncState">) => Promise<void>;
   onIssuePpe?: (rec: Omit<PpeIssuance, "id" | "inspector">) => Promise<void>;
 }
 
 export function HrHseModule({
-  t, t2, lang = "en", currency, usdToAfn, role, zones, payrollRecords, attendanceRecords = [], ppeIssuances = [], hseIncidents, onCreateIncident, onCheckInAttendance, onIssuePpe,
+  t, t2, lang = "en", currency, usdToAfn, role, zones, payrollRecords, attendanceRecords = [], ppeIssuances = [], hseIncidents, laborDeskSlot, onCreateIncident, onCheckInAttendance, onIssuePpe,
 }: HrHseModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
   const ux = EASY_UX[lang];
+  const [activeSection, setActiveSection] = useState<"payroll" | "labor" | "hse" | "attendance">("payroll");
   const [showHseForm, setShowHseForm] = useState(false);
   const [zoneCode, setZoneCode] = useState(zones[0]?.code || "GHR-PIT-01");
   const [incidentType, setIncidentType] = useState<HseIncident["incidentType"]>("DUST_EXCEEDANCE");
@@ -46,10 +49,10 @@ export function HrHseModule({
     helmet: ux.forms.ppeKitHelmet,
   };
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     await onCreateIncident({ zoneCode, incidentType, severity, description: description.trim(), ppeCompliant, reportedBy: t.roles[role] });
-    setShowHseForm(false); setDescription("");
+    setShowHseForm(false);
+    setDescription("");
   }
 
   return (
@@ -60,15 +63,73 @@ export function HrHseModule({
           <p className="page-subtitle">{t2.hrHse.subtitle}</p>
         </div>
         {perms.canLogHse && (
-          <button type="button" onClick={() => setShowHseForm((v) => !v)} className="btn btn-primary shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("hse");
+              setShowHseForm((v) => !v);
+            }}
+            className="btn btn-primary shrink-0"
+          >
             <Plus className="h-3.5 w-3.5" /> {t2.hrHse.logIncidentBtn}
           </button>
         )}
       </div>
 
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "payroll"}
+          onClick={() => setActiveSection("payroll")}
+          className={`tab-underline ${activeSection === "payroll" ? "active" : ""}`}
+        >
+          <span>{t2.hrHse.payrollTitle}</span>
+          <span className="tab-count">{payrollRecords.length}</span>
+        </button>
+        {laborDeskSlot ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === "labor"}
+            onClick={() => setActiveSection("labor")}
+            className={`tab-underline ${activeSection === "labor" ? "active" : ""}`}
+          >
+            <span>{t2.hrHse.laborTitle}</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "hse"}
+          onClick={() => setActiveSection("hse")}
+          className={`tab-underline ${activeSection === "hse" ? "active" : ""}`}
+        >
+          <span>{t2.hrHse.hseTitle}</span>
+          <span className="tab-count">{hseIncidents.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "attendance"}
+          onClick={() => setActiveSection("attendance")}
+          className={`tab-underline ${activeSection === "attendance" ? "active" : ""}`}
+        >
+          <span>{t2.hrHse.attendanceTitle} &amp; {t2.hrHse.ppeTitle}</span>
+          <span className="tab-count">{attendanceRecords.length + ppeIssuances.length}</span>
+        </button>
+      </div>
+
+      {laborDeskSlot ? (
+        <div className={activeSection === "labor" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "labor"}>
+          {laborDeskSlot}
+        </div>
+      ) : null}
+
       {/* Log HSE Form */}
       {showHseForm && perms.canLogHse && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter" fieldsetClassName="async-fields space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label={t2.hrHse.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.map((z) => <option key={z.id} value={z.code}>{z.code}</option>)}</select></Field>
             <Field label={t2.hrHse.incidentType}><select value={incidentType} onChange={(e) => setIncidentType(e.target.value as HseIncident["incidentType"])} className="field w-full">{Object.entries(t2.hrHse.incidentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
@@ -97,11 +158,11 @@ export function HrHseModule({
             <button type="button" onClick={() => setShowHseForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
             <button type="submit" className="btn btn-primary">{t2.hrHse.submitIncident}</button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
-      {/* Workforce Payroll */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: Workforce Payroll */}
+      <div className={activeSection === "payroll" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "payroll"}>
         <div className="table-header-icon"><Users className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /><span>{t2.hrHse.payrollTitle}</span></div>
         <div className="table-wrap">
           <DataTable tableId="payroll-summary" name={t2.hrHse.payrollTitle} numericColumns={[2, 3, 4, 5, 6]} className="w-full text-start text-xs">
@@ -129,8 +190,8 @@ export function HrHseModule({
         </div>
       </div>
 
-      {/* HSE Incidents */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: HSE Incidents */}
+      <div className={activeSection === "hse" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "hse"}>
         <div className="table-header-icon"><HardHat className="h-3.5 w-3.5" style={{ color: "var(--amber)" }} /><span>{t2.hrHse.hseTitle}</span></div>
         <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
           {hseIncidents.map((inc) => (
@@ -164,12 +225,27 @@ export function HrHseModule({
         </div>
       </div>
 
-      {/* Attendance & PPE Issuance */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Tab Panel: Attendance & PPE Issuance */}
+      <div className={activeSection === "attendance" ? "grid grid-cols-1 lg:grid-cols-2 gap-5 anim-enter" : "hidden print-tab-panel grid grid-cols-1 lg:grid-cols-2 gap-5"} hidden={activeSection !== "attendance"}>
         <div className="surface p-5 space-y-3.5">
           <h3 className="section-heading">{t2.hrHse.attendanceTitle}</h3>
           {onCheckInAttendance && activeAttEmp && (
-            <div className="p-3 rounded-lg space-y-2.5" style={{ background: "var(--bg-elevated)" }}>
+            <AsyncForm
+              onSubmit={() =>
+                onCheckInAttendance({
+                  clientSyncId: crypto.randomUUID(),
+                  employeeCode: activeAttEmp.employeeCode,
+                  fullName: activeAttEmp.fullName,
+                  shiftCode: attShift,
+                  method: "BIOMETRIC_FINGERPRINT",
+                  checkInAt: new Date().toISOString(),
+                  status: "PRESENT",
+                })
+              }
+              className="p-3 rounded-lg space-y-2.5"
+              fieldsetClassName="async-fields space-y-2.5"
+              style={{ background: "var(--bg-elevated)" }}
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   aria-label={ux.forms.selectWorker}
@@ -193,23 +269,12 @@ export function HrHseModule({
                 </div>
               </div>
               <button
-                type="button"
-                onClick={() =>
-                  onCheckInAttendance({
-                    clientSyncId: crypto.randomUUID(),
-                    employeeCode: activeAttEmp.employeeCode,
-                    fullName: activeAttEmp.fullName,
-                    shiftCode: attShift,
-                    method: "BIOMETRIC_FINGERPRINT",
-                    checkInAt: new Date().toISOString(),
-                    status: "PRESENT",
-                  })
-                }
+                type="submit"
                 className="btn btn-primary w-full justify-center py-1.5 text-xs"
               >
                 + {ux.forms.logAttendanceBtn}
               </button>
-            </div>
+            </AsyncForm>
           )}
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {attendanceRecords.map((a) => (
@@ -232,7 +297,19 @@ export function HrHseModule({
         <div className="surface p-5 space-y-3.5">
           <h3 className="section-heading">{t2.hrHse.ppeTitle}</h3>
           {perms.canLogHse && onIssuePpe && activePpeEmp && (
-            <div className="p-3 rounded-lg space-y-2.5" style={{ background: "var(--bg-elevated)" }}>
+            <AsyncForm
+              onSubmit={() =>
+                onIssuePpe({
+                  employeeCode: activePpeEmp.employeeCode,
+                  fullName: activePpeEmp.fullName,
+                  items: ppeKitLabels[ppeKitKey],
+                  issuedDate: new Date().toISOString().slice(0, 10),
+                })
+              }
+              className="p-3 rounded-lg space-y-2.5"
+              fieldsetClassName="async-fields space-y-2.5"
+              style={{ background: "var(--bg-elevated)" }}
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   aria-label={ux.forms.selectWorker}
@@ -258,20 +335,12 @@ export function HrHseModule({
                 </select>
               </div>
               <button
-                type="button"
-                onClick={() =>
-                  onIssuePpe({
-                    employeeCode: activePpeEmp.employeeCode,
-                    fullName: activePpeEmp.fullName,
-                    items: ppeKitLabels[ppeKitKey],
-                    issuedDate: new Date().toISOString().slice(0, 10),
-                  })
-                }
+                type="submit"
                 className="btn btn-primary w-full justify-center py-1.5 text-xs"
               >
                 + {ux.forms.issuePpeBtn}
               </button>
-            </div>
+            </AsyncForm>
           )}
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
             {ppeIssuances.map((p) => (

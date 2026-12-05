@@ -189,6 +189,8 @@ export function ZoneFormModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      dir={lang === "en" ? "ltr" : "rtl"}
+      lang={lang}
       role="dialog"
       aria-modal="true"
       aria-labelledby="zone-modal-title"
@@ -278,13 +280,23 @@ export function ZoneFormModal({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block space-y-1">
-                <span className="field-label">{c.code}</span>
+                <span className="field-label">
+                  <span>{c.code}</span>
+                  <span className="field-req" aria-hidden="true">*</span>
+                </span>
                 <input
                   required
                   disabled={isEditing}
                   placeholder="GHR-PIT-04"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value
+                        .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                        .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                        .toUpperCase()
+                    )
+                  }
                   className="field w-full mono"
                 />
               </label>
@@ -315,7 +327,10 @@ export function ZoneFormModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block space-y-1">
-                <span className="field-label">{c.nameEn}</span>
+                <span className="field-label">
+                  <span>{c.nameEn}</span>
+                  <span className="field-req" aria-hidden="true">*</span>
+                </span>
                 <input
                   required
                   value={nameEn}
@@ -344,26 +359,44 @@ export function ZoneFormModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block space-y-1">
-                <span className="field-label">{c.dailyTarget}</span>
+                <span className="field-label">
+                  <span>{c.dailyTarget}</span>
+                  <span className="field-req" aria-hidden="true">*</span>
+                </span>
                 <input
                   type="number"
                   min={0}
                   step="1"
                   required
                   value={dailyTargetMt}
-                  onChange={(e) => setDailyTargetMt(e.target.value)}
+                  onChange={(e) =>
+                    setDailyTargetMt(
+                      e.target.value
+                        .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                        .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                    )
+                  }
                   className="field w-full mono"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="field-label">{c.reserves}</span>
+                <span className="field-label">
+                  <span>{c.reserves}</span>
+                  <span className="field-req" aria-hidden="true">*</span>
+                </span>
                 <input
                   type="number"
                   min={0}
                   step="100"
                   required
                   value={estimatedReservesMt}
-                  onChange={(e) => setEstimatedReservesMt(e.target.value)}
+                  onChange={(e) =>
+                    setEstimatedReservesMt(
+                      e.target.value
+                        .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                        .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                    )
+                  }
                   className="field w-full mono"
                 />
               </label>

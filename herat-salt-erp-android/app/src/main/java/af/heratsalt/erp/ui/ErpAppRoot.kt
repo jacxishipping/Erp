@@ -364,6 +364,7 @@ private fun CompactMineTopBar(
         animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
         label = "syncAngle",
     )
+    val showSyncBadge = isOffline || isSyncing || pendingCount > 0
 
     Column(
         modifier = Modifier
@@ -374,8 +375,8 @@ private fun CompactMineTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 14.dp),
+                .height(54.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -384,7 +385,9 @@ private fun CompactMineTopBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                BrandMonogram(sizeDp = 32)
+                if (!subtitle.isNullOrBlank()) {
+                    BrandMonogram(sizeDp = 30)
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -397,7 +400,7 @@ private fun CompactMineTopBar(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = c.textSecondary,
+                            color = c.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -405,62 +408,65 @@ private fun CompactMineTopBar(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                // Currency Switcher (AFN / USD)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Sync / Offline Indicator shown only when actionable (offline, syncing, or queued records)
+                if (showSyncBadge) {
+                    val syncToneBg = if (isOffline || pendingCount > 0) c.warningSubtle else c.accentSubtle
+                    val syncToneFg = if (isOffline || pendingCount > 0) c.warning else c.accent
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(syncToneBg)
+                            .clickable(onClick = onSyncClick)
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSyncing) Icons.Rounded.Sync else if (isOffline) Icons.Rounded.CloudOff else Icons.Rounded.Sync,
+                            contentDescription = "Sync",
+                            tint = syncToneFg,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .rotate(if (isSyncing) spinAngle else 0f),
+                        )
+                        if (pendingCount > 0) {
+                            Text("$pendingCount", style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = syncToneFg)
+                        }
+                    }
+                }
+
+                // Minimal Currency Switcher (AFN / USD)
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(c.bgElevated)
-                        .border(1.dp, c.borderHair, RoundedCornerShape(9.dp))
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onToggleCurrency()
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("${currency.code} ${currency.symbol}", style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
-                }
-
-                // Sync / Offline Indicator Button
-                val syncToneBg = if (isOffline || pendingCount > 0) c.warningSubtle else c.positiveSubtle
-                val syncToneFg = if (isOffline || pendingCount > 0) c.warning else c.positive
-                Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(syncToneBg)
-                        .border(1.dp, syncToneFg.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
-                        .clickable(onClick = onSyncClick)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isSyncing) Icons.Rounded.Sync else if (isOffline) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
-                        contentDescription = "Sync",
-                        tint = syncToneFg,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(if (isSyncing) spinAngle else 0f),
+                    Text(
+                        text = currency.code,
+                        style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accent,
                     )
-                    if (pendingCount > 0) {
-                        Text("$pendingCount", style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold), color = syncToneFg)
-                    }
                 }
 
                 if (canLock) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(c.bgElevated)
-                            .border(1.dp, c.borderHair, RoundedCornerShape(9.dp))
-                            .clickable(onClick = onLockClick),
-                        contentAlignment = Alignment.Center,
+                    IconButton(
+                        onClick = onLockClick,
+                        modifier = Modifier.size(34.dp),
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = "Lock", tint = c.textSecondary, modifier = Modifier.size(17.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Lock",
+                            tint = c.textMuted,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
@@ -495,24 +501,19 @@ private fun MineBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .height(60.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { (tab, icon) ->
                 val selected = tab == activeTab
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) c.accentSubtle else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "navPillBg",
-                )
                 val contentTint by animateColorAsState(
                     targetValue = if (selected) c.accent else c.textMuted,
                     animationSpec = tween(180),
                     label = "navTint",
                 )
                 val labelColor by animateColorAsState(
-                    targetValue = if (selected) c.accent else c.textSecondary,
+                    targetValue = if (selected) c.textPrimary else c.textMuted,
                     animationSpec = tween(180),
                     label = "navLabel",
                 )
@@ -521,24 +522,26 @@ private fun MineBottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             if (!selected) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(tab)
                             }
-                        }
-                        .padding(vertical = 4.dp),
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    // Clean 2dp top accent indicator bar instead of a rounded capsule pill
                     Box(
                         modifier = Modifier
-                            .width(46.dp)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(pillBg),
-                        contentAlignment = Alignment.Center,
+                            .width(24.dp)
+                            .height(2.dp)
+                            .background(if (selected) c.accent else Color.Transparent),
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.weight(1f),
                     ) {
                         Icon(
                             imageVector = icon,
@@ -546,16 +549,17 @@ private fun MineBottomNavBar(
                             tint = contentTint,
                             modifier = Modifier.size(20.dp),
                         )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = labels[tab] ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = labelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = labels[tab] ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(2.dp))
                 }
             }
         }

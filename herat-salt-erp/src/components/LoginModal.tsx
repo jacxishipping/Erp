@@ -179,6 +179,8 @@ export function LoginModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      dir={lang === "en" ? "ltr" : "rtl"}
+      lang={lang}
       role="dialog"
       aria-modal="true"
       aria-labelledby="login-dialog-title"

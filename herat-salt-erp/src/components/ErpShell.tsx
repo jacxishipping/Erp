@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DataTableLocale, DataTableTranslationOverrides } from "@/components/DataTable";
 import {
-  ArrowRight,
   BarChart3,
   BookOpen,
   Building2,
@@ -106,6 +105,7 @@ import { CORE_SIMPLE_TABS, EASY_UX } from "@/lib/easy-ux";
 import { AdminCrudContext } from "./AdminCrudContext";
 import { AdminDataManagerModal, AdminDeleteModal, AdminEditModal } from "./AdminRecordModal";
 import { BrandLogo } from "./BrandLogo";
+import { GlobalSearchModal } from "./GlobalSearch";
 import { ADMIN_ENTITY_SPECS, getAdminRecordKey, type AdminEntity } from "@/lib/admin-schema";
 
 function subscribeOnlineStatus(onChange: () => void) {
@@ -244,7 +244,6 @@ export function ErpShell() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
   const [showAllTools, setShowAllTools] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
-  const [quickSearchQuery, setQuickSearchQuery] = useState("");
   const [showGuide, setShowGuide] = useState(false);
   const [hidePageTip, setHidePageTip] = useState(false);
   const [autoOpenForm, setAutoOpenForm] = useState<{ tab: ActiveTab; nonce: number } | null>(null);
@@ -325,7 +324,6 @@ export function ErpShell() {
     setActiveTab(tab);
     setIsNavOpen(false);
     setShowQuickSearch(false);
-    setQuickSearchQuery("");
     if (openForm) {
       setAutoOpenForm({ tab, nonce: Date.now() });
     }
@@ -891,12 +889,13 @@ export function ErpShell() {
 
   const extraToolsCount = Math.max(0, allAccessibleTabs.length - simpleTabs.length);
 
-  const normalizedSearch = quickSearchQuery.trim().toLowerCase();
-  const quickSearchResults = allAccessibleTabs.filter((tab) => {
-    if (!normalizedSearch) return true;
-    const haystack = `${navLabel[tab]} ${ux.pageHints[tab]} ${ux.searchKeywords[tab]}`.toLowerCase();
-    return haystack.includes(normalizedSearch);
-  });
+  const searchModuleOptions = allAccessibleTabs.map((tab) => ({
+    tab,
+    label: navLabel[tab],
+    hint: ux.pageHints[tab],
+    keywords: ux.searchKeywords[tab],
+    icon: navIcon[tab],
+  }));
 
   return (
     <UiLanguage.Provider value={lang}>
@@ -904,7 +903,7 @@ export function ErpShell() {
     <DataTableLocale.Provider value={lang}>
     <DataTableTranslationOverrides.Provider value={translationCatalog[lang]}>
     <AdminCrudContext.Provider value={adminCrudValue}>
-    <div className="erp-shell">
+    <div className="erp-shell" dir={t.dir} lang={lang}>
       {/* Sidebar */}
       <aside className={`erp-sidebar no-print ${isNavOpen ? "mobile-open" : ""}`}>
         {/* Brand */}
@@ -1021,51 +1020,66 @@ export function ErpShell() {
       {/* Main Area */}
       <div className="flex flex-col min-w-0">
         <header
-          className="h-auto min-h-14 py-2.5 px-5 lg:px-8 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 no-print"
+          className="erp-topbar h-auto min-h-14 py-2 px-4 sm:px-5 lg:px-8 flex flex-wrap items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 no-print"
           style={{ background: "color-mix(in srgb, var(--bg-main) 92%, transparent)", backdropFilter: "blur(8px)", borderBottom: "1px solid var(--border-hair)" }}
         >
           <div className="flex items-center gap-2 text-xs min-w-0">
             <button type="button" className="btn btn-icon mobile-menu-button" aria-label={isNavOpen ? t.shell.closeNavigation : t.shell.openNavigation} onClick={() => setIsNavOpen((open) => !open)}>
               {isNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <BrandLogo size={24} alt={t.brandName} />
-            <span className="truncate" style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
-            <span aria-hidden="true" style={{ color: "var(--text-muted)" }}>/</span>
-            <span className="font-semibold truncate">{activeLabel}</span>
+            <BrandLogo size={24} alt={t.brandName} className="hidden sm:inline-flex" />
+            <span className="hidden sm:inline truncate" style={{ color: "var(--text-muted)" }}>{t.brandName}</span>
+            <span aria-hidden="true" className="hidden sm:inline" style={{ color: "var(--text-muted)" }}>/</span>
+            <span className="font-semibold text-[13px] sm:text-xs truncate">{activeLabel}</span>
             {pendingCount > 0 && (
-              <button onClick={handleSyncQueue} disabled={!effectiveOnline || isSyncing} className="btn btn-primary py-1 px-2.5 text-xs ms-2">
+              <button onClick={handleSyncQueue} disabled={!effectiveOnline || isSyncing} className="btn btn-primary py-1 px-2.5 text-xs ms-1">
                 <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
                 {isSyncing ? t.topbar.syncing : `${t.topbar.syncNow} (${pendingCount})`}
               </button>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {role === "MINE_OWNER" && (
               <button
                 type="button"
                 onClick={() => setAdminManagerEntity(tabDefaultAdminEntity[activeTab])}
-                className="btn py-1 px-2.5 text-xs"
+                className="btn py-1 px-2 sm:px-2.5 text-xs"
                 title={lang === "fa" ? "مدیریت کامل داده‌ها" : lang === "ps" ? "بشپړ ډېټا مدیر" : "Admin Data Manager"}
               >
                 <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-                <span>{lang === "fa" ? "مدیریت داده‌ها" : lang === "ps" ? "ډېټا مدیر" : "Admin Data"}</span>
+                <span className="hidden sm:inline">{lang === "fa" ? "مدیریت داده‌ها" : lang === "ps" ? "ډېټا مدیر" : "Admin Data"}</span>
               </button>
             )}
             {role && (
-              <button
-                type="button"
-                onClick={() => setShowGuide(true)}
-                className="btn py-1 px-2.5 text-xs"
-                title={ux.guide.title}
-              >
-                <HelpCircle className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-                <span>{ux.nav.guideBtn}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSearch(true)}
+                  className="btn py-1 px-2 sm:px-2.5 text-xs"
+                  title={ux.nav.quickSearchTitle}
+                  aria-label={ux.nav.quickSearchTitle}
+                >
+                  <Search className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                  <span className="hidden sm:inline">{lang === "fa" ? "جستجو" : lang === "ps" ? "لټون" : "Search"}</span>
+                  <kbd className="mono text-[10px] px-1 py-0.5 rounded hidden md:inline" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                    Ctrl K
+                  </kbd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(true)}
+                  className="btn py-1 px-2 sm:px-2.5 text-xs"
+                  title={ux.guide.title}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                  <span className="hidden sm:inline">{ux.nav.guideBtn}</span>
+                </button>
+              </>
             )}
             <span className="role-tag">{role ? t.roles[role] : t.shell.signedOut}</span>
             {role ? (
-              <button type="button" onClick={signOut} className="btn py-1 px-2.5 text-xs">{t.shell.signOut}</button>
+              <button type="button" onClick={signOut} className="btn py-1 px-2 sm:px-2.5 text-xs">{t.shell.signOut}</button>
             ) : (
               <button type="button" onClick={() => setShowLogin(true)} className="btn btn-primary py-1 px-2.5 text-xs">
                 <KeyRound className="h-3 w-3" /> {t.shell.signIn}
@@ -1240,10 +1254,32 @@ export function ErpShell() {
             />
           )}
           {role && perms && activeTab === "hr_hse" && (
-            <div className="space-y-6">
-              <LaborDesk t2={t2} records={payrollRecords} zones={zones} canPayroll={perms.canManagePayroll} canFinance={perms.canManageFinance} onRun={runOperation} />
-              <HrHseModule t={t} t2={t2} lang={lang} currency={currency} usdToAfn={usdToAfn} role={role} zones={zones} payrollRecords={payrollRecords} attendanceRecords={attendanceRecords} ppeIssuances={ppeIssuances} hseIncidents={hseIncidents} onCreateIncident={handleCreateHseIncident} onCheckInAttendance={handleCheckInAttendance} onIssuePpe={handleIssuePpe} />
-            </div>
+            <HrHseModule
+              t={t}
+              t2={t2}
+              lang={lang}
+              currency={currency}
+              usdToAfn={usdToAfn}
+              role={role}
+              zones={zones}
+              payrollRecords={payrollRecords}
+              attendanceRecords={attendanceRecords}
+              ppeIssuances={ppeIssuances}
+              hseIncidents={hseIncidents}
+              laborDeskSlot={
+                <LaborDesk
+                  t2={t2}
+                  records={payrollRecords}
+                  zones={zones}
+                  canPayroll={perms.canManagePayroll}
+                  canFinance={perms.canManageFinance}
+                  onRun={runOperation}
+                />
+              }
+              onCreateIncident={handleCreateHseIncident}
+              onCheckInAttendance={handleCheckInAttendance}
+              onIssuePpe={handleIssuePpe}
+            />
           )}
           {role && activeTab === "audit" && (
             <AuditLogModule t={t} role={role} logs={auditLogs} />
@@ -1251,66 +1287,30 @@ export function ErpShell() {
         </main>
       </div>
 
-      {/* Quick Jump Search Modal (Ctrl+K) */}
+      {/* Global Search Modal (Ctrl+K) across Weighbridge, Site Logs & Inventory */}
       {showQuickSearch && role && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24"
-          role="dialog"
-          aria-modal="true"
-          aria-label={ux.nav.quickSearchTitle}
-          style={{ background: "rgba(6, 5, 4, 0.65)", backdropFilter: "blur(4px)" }}
-          onMouseDown={() => setShowQuickSearch(false)}
-        >
-          <div
-            className="surface modal-card w-full max-w-lg overflow-hidden"
-            style={{ boxShadow: "var(--shadow-xl)", borderColor: "var(--border-hover)" }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2.5 px-4 py-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
-              <Search className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
-              <input
-                autoFocus
-                type="text"
-                value={quickSearchQuery}
-                onChange={(e) => setQuickSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && quickSearchResults.length > 0) {
-                    navigateTo(quickSearchResults[0]);
-                  }
-                }}
-                placeholder={ux.nav.quickSearchPlaceholder}
-                className="w-full bg-transparent border-0 outline-none text-sm"
-                style={{ color: "var(--text-primary)" }}
-              />
-              <button type="button" onClick={() => setShowQuickSearch(false)} className="btn btn-ghost btn-icon" aria-label={ux.guide.close}>
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-              {quickSearchResults.length === 0 ? (
-                <p className="empty-state text-xs">{ux.nav.quickSearchEmpty}</p>
-              ) : (
-                quickSearchResults.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => navigateTo(tab)}
-                    className="w-full flex items-start justify-between gap-3 px-3 py-2.5 rounded-lg text-start cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span className="mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>{navIcon[tab]}</span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>{navLabel[tab]}</div>
-                        <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>{ux.pageHints[tab]}</div>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 mt-1 rtl:rotate-180" style={{ color: "var(--text-muted)" }} />
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        <GlobalSearchModal
+          lang={lang}
+          tickets={tickets}
+          zones={zones}
+          extractionLogs={extractionLogs}
+          fleetAssets={fleetAssets}
+          hseIncidents={hseIncidents}
+          attendanceRecords={attendanceRecords}
+          warehouses={warehouses}
+          warehouseStock={warehouseStock}
+          processingBatches={processingBatches}
+          inventoryTransfers={inventoryTransfers}
+          consumables={consumables}
+          modules={searchModuleOptions}
+          canAccessTab={canAccessTab}
+          onSelectRecord={(item) => {
+            navigateTo(item.tab);
+            showToast(`${item.kindLabel}: ${item.code}`);
+          }}
+          onSelectModule={(tab) => navigateTo(tab)}
+          onClose={() => setShowQuickSearch(false)}
+        />
       )}
 
       {/* Quick Start Help Guide Drawer */}

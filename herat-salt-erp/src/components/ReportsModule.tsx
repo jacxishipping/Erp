@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { DataTable } from "@/components/DataTable";
 import { Lock } from "lucide-react";
 import { CustomerAccount, MineExpense, UserRole, WeighbridgeTicket } from "@/types/erp";
@@ -16,6 +16,7 @@ interface ReportsModuleProps {
 
 export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }: ReportsModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
+  const [activeSection, setActiveSection] = useState<"buyers" | "categories" | "lines">("buyers");
 
   const sales = useMemo(() => {
     const rows = new Map<string, { buyer: string; loads: number; netKg: number; valueAfn: number }>();
@@ -57,7 +58,7 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
   const expenseAfn = mineExpenses.reduce((sum, row) => sum + row.amountAfn, 0);
 
   return (
-    <div className="space-y-6 anim-enter">
+    <div className="space-y-6 anim-enter print-inventory-report">
       <div className="page-header">
         <div>
           <h2 className="page-title">{t2.reports.title}</h2>
@@ -72,58 +73,94 @@ export function ReportsModule({ t, t2, role, tickets, customers, mineExpenses }:
         <Summary label={t2.reports.financialReports} value={`${formatNumber(expenseAfn, 0)} ؋`} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="surface overflow-hidden">
-          <div className="table-header-icon"><span>{t2.reports.dispatchedByBuyer}</span></div>
-          <div className="table-wrap">
-            <DataTable tableId="buyer-dispatch-report" name={t2.reports.dispatchedByBuyer} numericColumns={[1, 2, 3]} className="w-full text-start text-xs">
-              <thead>
-                <tr>
-                  <th>{t2.reports.buyer}</th>
-                  <th className="text-end">{t2.reports.loads}</th>
-                  <th className="text-end">{t2.reports.netMt}</th>
-                  <th className="text-end">{t2.reports.value}</th>
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "buyers"}
+          onClick={() => setActiveSection("buyers")}
+          className={`tab-underline ${activeSection === "buyers" ? "active" : ""}`}
+        >
+          <span>{t2.reports.dispatchedByBuyer}</span>
+          <span className="tab-count">{sales.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "categories"}
+          onClick={() => setActiveSection("categories")}
+          className={`tab-underline ${activeSection === "categories" ? "active" : ""}`}
+        >
+          <span>{t2.reports.financialReportsByCategory}</span>
+          <span className="tab-count">{categories.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "lines"}
+          onClick={() => setActiveSection("lines")}
+          className={`tab-underline ${activeSection === "lines" ? "active" : ""}`}
+        >
+          <span>{t2.reports.reportLines}</span>
+          <span className="tab-count">{mineExpenses.length}</span>
+        </button>
+      </div>
+
+      {/* Tab Panel: Dispatched by Buyer */}
+      <div className={activeSection === "buyers" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "buyers"}>
+        <div className="table-header-icon"><span>{t2.reports.dispatchedByBuyer}</span></div>
+        <div className="table-wrap">
+          <DataTable tableId="buyer-dispatch-report" name={t2.reports.dispatchedByBuyer} numericColumns={[1, 2, 3]} className="w-full text-start text-xs">
+            <thead>
+              <tr>
+                <th>{t2.reports.buyer}</th>
+                <th className="text-end">{t2.reports.loads}</th>
+                <th className="text-end">{t2.reports.netMt}</th>
+                <th className="text-end">{t2.reports.value}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sales.map((row) => (
+                <tr key={row.buyer}>
+                  <td className="font-medium">{row.buyer}</td>
+                  <td className="text-end mono">{row.loads}</td>
+                  <td className="text-end mono font-semibold">{formatNumber(row.netKg / 1000, 2)}</td>
+                  <td className="text-end mono">{formatNumber(row.valueAfn, 0)} ؋</td>
                 </tr>
-              </thead>
-              <tbody>
-                {sales.map((row) => (
-                  <tr key={row.buyer}>
-                    <td className="font-medium">{row.buyer}</td>
-                    <td className="text-end mono">{row.loads}</td>
-                    <td className="text-end mono font-semibold">{formatNumber(row.netKg / 1000, 2)}</td>
-                    <td className="text-end mono">{formatNumber(row.valueAfn, 0)} ؋</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
-        </div>
-        <div className="surface overflow-hidden">
-          <div className="table-header-icon"><span>{t2.reports.financialReportsByCategory}</span></div>
-          <div className="table-wrap">
-            <DataTable tableId="expense-category-report" name={t2.reports.financialReportsByCategory} numericColumns={[1, 2]} className="w-full text-start text-xs">
-              <thead>
-                <tr>
-                  <th>{t2.reports.report}</th>
-                  <th className="text-end">{t2.reports.lines}</th>
-                  <th className="text-end">{t2.reports.amount}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((row) => (
-                  <tr key={row.category}>
-                    <td className="font-medium">{t2.reports.expenseCategories[row.category] || row.category}</td>
-                    <td className="text-end mono">{row.count}</td>
-                    <td className="text-end mono font-semibold">{formatNumber(row.amountAfn, 0)} ؋</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
+              ))}
+            </tbody>
+          </DataTable>
         </div>
       </div>
 
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: Financial Reports by Category */}
+      <div className={activeSection === "categories" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "categories"}>
+        <div className="table-header-icon"><span>{t2.reports.financialReportsByCategory}</span></div>
+        <div className="table-wrap">
+          <DataTable tableId="expense-category-report" name={t2.reports.financialReportsByCategory} numericColumns={[1, 2]} className="w-full text-start text-xs">
+            <thead>
+              <tr>
+                <th>{t2.reports.report}</th>
+                <th className="text-end">{t2.reports.lines}</th>
+                <th className="text-end">{t2.reports.amount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map((row) => (
+                <tr key={row.category}>
+                  <td className="font-medium">{t2.reports.expenseCategories[row.category] || row.category}</td>
+                  <td className="text-end mono">{row.count}</td>
+                  <td className="text-end mono font-semibold">{formatNumber(row.amountAfn, 0)} ؋</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </div>
+      </div>
+
+      {/* Tab Panel: Expense Report Lines */}
+      <div className={activeSection === "lines" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "lines"}>
         <div className="table-header-icon"><span>{t2.reports.reportLines}</span></div>
         <div className="table-wrap">
           <DataTable tableId="expense-report-lines" name={t2.reports.reportLines} numericColumns={[4]} dateColumns={[0]} className="w-full text-start text-xs">

@@ -22,10 +22,14 @@ export async function POST(request: Request) {
     const body = await request.json();
     const asset = logFleetMaintenanceServer(
       body.assetId,
-      body.action,
+      body.action || "UPDATE",
       Number(body.downtimeDeltaHrs || 0),
       body.note || "",
-      actor
+      actor,
+      {
+        status: typeof body.status === "string" ? body.status : undefined,
+        addedHours: Number(body.addedHours || 0),
+      }
     );
     return NextResponse.json({ asset });
   } catch (err) {

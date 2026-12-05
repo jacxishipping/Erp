@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { normalizeNumericInput, normalizePlateInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { Dialog } from "@/components/Dialog";
 import { CurrencyCode, CustomerAccount, DestinationType, LangCode, MineZone, SaltGrade, TicketDirection, TicketStatus, UserRole, WeighbridgeTicket } from "@/types/erp";
@@ -73,6 +74,7 @@ export function WeighbridgeModule({
   const [verifyInput, setVerifyInput] = useState("");
   const [voidDraft, setVoidDraft] = useState<{ ticket: WeighbridgeTicket; reason: string } | null>(null);
   const [voidSubmitting, setVoidSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [scaleStatus, setScaleStatus] = useState<string | null>(null);
 
@@ -130,7 +132,8 @@ export function WeighbridgeModule({
   const knownDrivers = uniqueValues(tickets.map((tk) => tk.driverName));
   const knownBuyers = uniqueValues([...customers.map((c) => c.companyName), ...tickets.map((tk) => tk.counterpartyName)]);
 
-  function pickPlate(plate: string) {
+  function pickPlate(rawPlate: string) {
+    const plate = normalizePlateInput(rawPlate);
     setTruckPlate(plate);
     const prev = tickets.find((tk) => tk.truckPlate === plate);
     if (prev) {
@@ -156,6 +159,7 @@ export function WeighbridgeModule({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
     if (grossKg <= tareKg || tareKg <= 0) {
       setErrorMsg(t.weighbridge.grossWeightValidation);
@@ -167,6 +171,7 @@ export function WeighbridgeModule({
       setErrorMsg(t.weighbridge.weighTimeValidation);
       return;
     }
+    setSubmitting(true);
     try {
       await onCreateTicket({
         clientSyncId: crypto.randomUUID(),
@@ -195,6 +200,8 @@ export function WeighbridgeModule({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t.weighbridge.ticketIssueFailed);
       return;
+    } finally {
+      setSubmitting(false);
     }
     setShowForm(false);
     setStep(1);
@@ -246,14 +253,22 @@ export function WeighbridgeModule({
   ];
 
   return (
-    <div className="space-y-6 anim-enter">
+    <div className="space-y-6 anim-enter print-weighbridge-report">
       {/* Header */}
-      <div className="page-header">
+      <div className="page-header print-hide-when-waybill-open">
         <div>
           <h2 className="page-title">{t.weighbridge.title}</h2>
           <p className="page-subtitle">{t.weighbridge.subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn text-xs"
+          >
+            <Printer className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            <span>{lang === "fa" ? "چاپ جدول (A4/A5)" : lang === "ps" ? "جدول چاپ (A4/A5)" : "Print Ledger"}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -394,7 +409,7 @@ export function WeighbridgeModule({
                 <Field label={t.weighbridge.driverTazkira}>
                   <input
                     value={driverTazkira}
-                    onChange={(e) => setDriverTazkira(e.target.value)}
+                    onChange={(e) => setDriverTazkira(normalizeNumericInput(e.target.value))}
                     className="field w-full mono"
                     placeholder={t.weighbridge.driverTazkiraPlaceholder}
                   />
@@ -450,7 +465,7 @@ export function WeighbridgeModule({
                     step="0.01"
                     placeholder="37000"
                     value={grossWeightKg}
-                    onChange={(e) => setGrossWeightKg(e.target.value)}
+                    onChange={(e) => setGrossWeightKg(normalizeNumericInput(e.target.value))}
                     className="field w-full mono text-base font-semibold"
                   />
                 </Field>
@@ -462,7 +477,7 @@ export function WeighbridgeModule({
                     step="0.01"
                     placeholder="12000"
                     value={tareWeightKg}
-                    onChange={(e) => setTareWeightKg(e.target.value)}
+                    onChange={(e) => setTareWeightKg(normalizeNumericInput(e.target.value))}
                     className="field w-full mono text-base font-semibold"
                   />
                 </Field>
@@ -521,7 +536,7 @@ export function WeighbridgeModule({
                     step="0.01"
                     placeholder={String(liveQuote.finalUnitPriceAfn)}
                     value={unitPriceAfnPerMt}
-                    onChange={(e) => setUnitPriceAfnPerMt(e.target.value)}
+                    onChange={(e) => setUnitPriceAfnPerMt(normalizeNumericInput(e.target.value))}
                     className="field w-full mono text-base font-semibold"
                   />
                 </Field>
@@ -587,7 +602,7 @@ export function WeighbridgeModule({
                 {showAdvanced && (
                   <div className="mt-3 space-y-4 pt-3" style={{ borderTop: "1px solid var(--border-hair)" }}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      <Field label={t.weighbridge.scaleSerial}><input value={scaleSerial} onChange={(e) => setScaleSerial(e.target.value)} className="field w-full mono" placeholder={t.weighbridge.scaleSerialPlaceholder} maxLength={32} /></Field>
+                      <Field label={t.weighbridge.scaleSerial}><input value={scaleSerial} onChange={(e) => setScaleSerial(normalizePlateInput(e.target.value))} className="field w-full mono" placeholder={t.weighbridge.scaleSerialPlaceholder} maxLength={32} /></Field>
                       <Field label={t.weighbridge.weighTime}><input type="datetime-local" required value={weighAt} onChange={(e) => setWeighAt(e.target.value)} className="field w-full" /></Field>
                       <Field label={t.weighbridge.zone}><select value={zoneCode} onChange={(e) => setZoneCode(e.target.value)} className="field w-full">{zones.length === 0 ? <option value="GHR-PIT-01">GHR-PIT-01</option> : null}{zones.map((z) => <option key={z.code} value={z.code}>{z.code} — {lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn}</option>)}</select></Field>
                       <Field label={t.weighbridge.destinationDetail}><input value={destinationDetail} onChange={(e) => setDestinationDetail(e.target.value)} className="field w-full" /></Field>
@@ -616,7 +631,7 @@ export function WeighbridgeModule({
                       <div className="flex flex-wrap items-center gap-2.5 pt-1">
                         <label className="text-[11px] flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
                           {t.weighbridge.marginPercent}
-                          <input type="number" min={0} max={100} value={targetMarginPct} onChange={(e) => setTargetMarginPct(Number(e.target.value))} className="field w-16 py-1 px-2 text-xs mono" />
+                          <input type="number" min={0} max={100} value={targetMarginPct} onChange={(e) => setTargetMarginPct(Number(normalizeNumericInput(e.target.value)))} className="field w-16 py-1 px-2 text-xs mono" />
                         </label>
                       </div>
                     </div>
@@ -630,6 +645,7 @@ export function WeighbridgeModule({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4" style={{ borderTop: "1px solid var(--border-hair)" }}>
             <button
               type="button"
+              disabled={submitting}
               onClick={() => {
                 if (step === 1) setShowForm(false);
                 else setStep((prev) => (prev === 3 ? 2 : 1));
@@ -651,7 +667,7 @@ export function WeighbridgeModule({
                 <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
               </button>
             ) : (
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" disabled={submitting} className="btn btn-primary">
                 <Check className="h-3.5 w-3.5" />
                 {t.weighbridge.issueTicket}
               </button>
@@ -661,8 +677,8 @@ export function WeighbridgeModule({
       )}
 
       {/* Tickets Table */}
-      <div className="surface overflow-hidden">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3" style={{ borderBottom: "1px solid var(--border-hair)" }}>
+      <div className="surface overflow-hidden print-hide-when-waybill-open">
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print" style={{ borderBottom: "1px solid var(--border-hair)" }}>
           <div className="flex flex-wrap items-center gap-1">
             {(["ALL", "ACTIVE", "VOID_PENDING", "VOIDED"] as const).map((st) => (
               <button type="button" key={st} onClick={() => setStatusFilter(st)} className={`chip ${statusFilter === st ? "active" : ""}`}>
@@ -764,15 +780,15 @@ export function WeighbridgeModule({
         </Dialog>
       )}
 
-      {/* Waybill Drawer */}
+      {/* Waybill Drawer (A5 Thermal & 80mm Printable Ticket) */}
       {selectedWaybill && (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex justify-end print-waybill-overlay"
           style={{ background: "rgba(6, 5, 4, 0.62)", backdropFilter: "blur(4px)" }}
           onMouseDown={() => setSelectedWaybill(null)}
         >
           <div
-            className="surface drawer-panel w-full max-w-md h-full rounded-none p-6 flex flex-col justify-between overflow-y-auto"
+            className="surface drawer-panel print-ticket-a5 w-full max-w-md h-full rounded-none p-6 flex flex-col justify-between overflow-y-auto"
             style={{ boxShadow: "var(--shadow-xl)" }}
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -844,8 +860,9 @@ export function WeighbridgeModule({
                   <MessageCircle className="h-3.5 w-3.5" /> {ux.share.whatsapp}
                 </a>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={() => setSelectedWaybill(null)} className="btn btn-ghost">{t.weighbridge.close}</button>
+                <button type="button" onClick={() => window.print()} className="btn"><Printer className="h-3.5 w-3.5" /> {lang === "fa" ? "چاپ مستقیم (A5)" : lang === "ps" ? "مستقیم چاپ (A5)" : "Print A5 Ticket"}</button>
                 <button type="button" onClick={() => printThermalWaybillPdf(selectedWaybill, lang)} className="btn btn-primary"><Printer className="h-3.5 w-3.5" /> {t.weighbridge.printThermalPdf}</button>
               </div>
             </div>

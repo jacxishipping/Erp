@@ -480,3 +480,206 @@ test("settings owner restriction remains in place and its UI labels are editable
   assert.ok(html.includes("Language override"));
   assert.ok(!html.includes("Company name"));
 });
+
+test("layout components, modals, and tables respond to dir='rtl' for Dari and Pashto localization", () => {
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { UiLanguage } = source.load("components/AsyncForm.tsx");
+  const { Dialog } = source.load("components/Dialog.tsx");
+  const { ZoneFormModal } = source.load("components/ZoneFormModal.tsx");
+  const { LoginModal } = source.load("components/LoginModal.tsx");
+  const { AdminEditModal, AdminDeleteModal, AdminDataManagerModal } = source.load("components/AdminRecordModal.tsx");
+  const { ExecutiveDashboard } = source.load("components/ExecutiveDashboard.tsx");
+
+  const sampleZone = {
+    id: "z1",
+    code: "GHR-PIT-01",
+    region: "Ghoryan",
+    nameEn: "Ghoryan Pit 1",
+    nameFa: "معدن غوریان ۱",
+    namePs: "د غوریان کان ۱",
+    zoneType: "PIT",
+    gpsCoords: "34.3421 N, 61.4912 E",
+    estimatedReservesMt: 100000,
+    dailyTargetMt: 120,
+    todayExtractedMt: 80,
+    isActive: true,
+  };
+
+  for (const lang of ["fa", "ps"]) {
+    assert.equal(TRANSLATIONS[lang].dir, "rtl");
+
+    const tableHtml = renderToStaticMarkup(
+      React.createElement(DataTableLocale.Provider, { value: lang }, sampleTable(2))
+    );
+    assert.ok(tableHtml.includes(`dir="rtl"`), `DataTable missing dir="rtl" for ${lang}`);
+    assert.ok(tableHtml.includes(`lang="${lang}"`), `DataTable missing lang="${lang}"`);
+    assert.match(tableHtml, /rtl:rotate-180/);
+
+    const dialogHtml = renderToStaticMarkup(
+      React.createElement(
+        UiLanguage.Provider,
+        { value: lang },
+        React.createElement(Dialog, { label: "Test Dialog", onClose: () => {} }, "Body")
+      )
+    );
+    assert.ok(dialogHtml.includes(`dir="rtl"`), `Dialog missing dir="rtl" for ${lang}`);
+    assert.ok(dialogHtml.includes(`lang="${lang}"`), `Dialog missing lang="${lang}"`);
+
+    const zoneModalHtml = renderToStaticMarkup(
+      React.createElement(ZoneFormModal, {
+        lang,
+        zone: sampleZone,
+        onSave: async () => {},
+        onDelete: async () => {},
+        onClose: () => {},
+      })
+    );
+    assert.ok(zoneModalHtml.includes(`dir="rtl"`), `ZoneFormModal missing dir="rtl" for ${lang}`);
+
+    const loginHtml = renderToStaticMarkup(
+      React.createElement(LoginModal, {
+        lang,
+        text: TRANSLATIONS[lang].login,
+        onSuccess: () => {},
+        onClose: () => {},
+      })
+    );
+    assert.ok(loginHtml.includes(`dir="rtl"`), `LoginModal missing dir="rtl" for ${lang}`);
+
+    const adminEditHtml = renderToStaticMarkup(
+      React.createElement(AdminEditModal, {
+        entity: "zones",
+        record: sampleZone,
+        lang,
+        onClose: () => {},
+        onSave: async () => {},
+      })
+    );
+    assert.ok(adminEditHtml.includes(`dir="rtl"`), `AdminEditModal missing dir="rtl" for ${lang}`);
+
+    const adminDeleteHtml = renderToStaticMarkup(
+      React.createElement(AdminDeleteModal, {
+        entity: "zones",
+        record: sampleZone,
+        lang,
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.ok(adminDeleteHtml.includes(`dir="rtl"`), `AdminDeleteModal missing dir="rtl" for ${lang}`);
+    assert.ok(adminDeleteHtml.includes(`dir="ltr"`), `AdminDeleteModal recordKey missing dir="ltr" protection`);
+
+    const adminManagerHtml = renderToStaticMarkup(
+      React.createElement(AdminDataManagerModal, {
+        initialEntity: "zones",
+        lang,
+        collections: { zones: [sampleZone] },
+        onClose: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+      })
+    );
+    assert.ok(adminManagerHtml.includes(`dir="rtl"`), `AdminDataManagerModal missing dir="rtl" for ${lang}`);
+
+    const dashHtml = renderToStaticMarkup(
+      React.createElement(ExecutiveDashboard, {
+        t: TRANSLATIONS[lang],
+        lang,
+        currency: "AFN",
+        usdToAfn: 71.5,
+        role: "MINE_OWNER",
+        zones: [sampleZone],
+        extractionLogs: [],
+        processingBatches: [],
+        tickets: [],
+        weeklySeries: [],
+        royaltyRateAfnPerMt: 350,
+        onQuickAction: () => {},
+      })
+    );
+    assert.match(dashHtml, /rtl:rotate-180/);
+  }
+});
+
+test("enhanced forms normalize Persian/Pashto/Arabic numerals and render required indicators and AsyncForm fieldsets", () => {
+  const { normalizeNumericInput, normalizePlateInput } = source.load("components/AsyncForm.tsx");
+  assert.equal(normalizeNumericInput("۱۲۳۴٫۵۰"), "1234.50");
+  assert.equal(normalizeNumericInput("٩٨٬٧٦٥٫٢٥"), "98765.25");
+  assert.equal(normalizeNumericInput(""), "");
+  assert.equal(normalizePlateInput("hrt-۴۵۱۲"), "HRT-4512");
+  assert.equal(normalizePlateInput("هرات-۱۲۳"), "هرات-123");
+
+  const state = tableFixture(1);
+  const { TRANSLATIONS } = source.load("lib/i18n.ts");
+  const { PHASE2_TRANSLATIONS } = source.load("lib/i18n-phase2.ts");
+  const { ParityPage, LaborDesk, PARITY_TABS } = source.load("components/ParityModules.tsx");
+  const { ExtractionModule } = source.load("components/ExtractionModule.tsx");
+  const { FinanceSalesModule } = source.load("components/FinanceSalesModule.tsx");
+
+  const parityProps = {
+    ...state,
+    t: TRANSLATIONS.en,
+    t2: PHASE2_TRANSLATIONS.en,
+    canFinance: true,
+    canProcess: true,
+    canInventory: true,
+    canExport: true,
+    onRun: async () => {},
+  };
+
+  for (const tab of PARITY_TABS) {
+    const html = renderToStaticMarkup(React.createElement(ParityPage, { ...parityProps, tab }));
+    assert.ok(html.includes("async-fields"), `Parity tab ${tab} should wrap form fields in AsyncForm`);
+    assert.ok(html.includes("field-req"), `Parity tab ${tab} should display required field indicators`);
+  }
+
+  const laborHtml = renderToStaticMarkup(
+    React.createElement(LaborDesk, {
+      t2: PHASE2_TRANSLATIONS.en,
+      records: state.payrollRecords,
+      zones: state.zones,
+      canPayroll: true,
+      canFinance: true,
+      onRun: async () => {},
+    })
+  );
+  assert.ok(laborHtml.includes("async-fields"));
+  assert.ok(laborHtml.includes("field-req"));
+
+  const extractionHtml = renderToStaticMarkup(
+    React.createElement(ExtractionModule, {
+      t: TRANSLATIONS.en,
+      lang: "en",
+      role: "MINE_OWNER",
+      zones: state.zones,
+      fleetAssets: state.fleetAssets,
+      extractionLogs: state.extractionLogs,
+      initialOpenForm: true,
+      onCreateExtraction: async () => {},
+    })
+  );
+  assert.ok(extractionHtml.includes("async-fields"));
+  assert.ok(extractionHtml.includes("field-req"));
+
+  const financeHtml = renderToStaticMarkup(
+    React.createElement(FinanceSalesModule, {
+      t: TRANSLATIONS.en,
+      t2: PHASE2_TRANSLATIONS.en,
+      lang: "en",
+      currency: "AFN",
+      usdToAfn: 71.5,
+      role: "MINE_OWNER",
+      customers: state.customers,
+      financialLedger: state.financialLedger,
+      mompRoyalties: state.mompRoyalties,
+      initialOpenForm: true,
+      onCreateEntry: async () => {},
+      onUpdateRoyaltyStatus: async () => {},
+      onExportCsv: () => {},
+    })
+  );
+  assert.ok(financeHtml.includes("async-fields"));
+  assert.ok(financeHtml.includes("10,000"));
+});
+
+

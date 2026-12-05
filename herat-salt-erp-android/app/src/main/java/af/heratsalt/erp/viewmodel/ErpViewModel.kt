@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import af.heratsalt.erp.data.ErpRepository
 import af.heratsalt.erp.data.QuarryRepository
 import af.heratsalt.erp.data.remote.AdminRecordMutationRequest
+import af.heratsalt.erp.data.remote.FxUpdateRequest
+import af.heratsalt.erp.data.remote.VoidTicketSyncPayload
 import af.heratsalt.erp.data.sync.SyncWorker
 import af.heratsalt.erp.domain.Rbac
 import af.heratsalt.erp.domain.RolePermissions
@@ -206,11 +208,15 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateFxRate(rate: Double) {
         if (rate <= 0) return
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "exchange_rates",
             auditRef = "USD-AFN",
             auditAction = "UPDATE",
             auditSummary = "Locked daily FX rate at 1 USD = $rate AFN",
+            pendingSyncId = syncId,
+            pendingType = "FX_UPDATE",
+            pendingPayload = FxUpdateRequest(usdToAfn = rate),
         ) { erp ->
             erp.copy(usdToAfn = rate)
         }
@@ -218,11 +224,31 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateAppSettings(settings: AppSettings) {
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "app_settings",
             auditRef = settings.scaleDeviceId,
             auditAction = "UPDATE",
             auditSummary = "Updated company profile & MoMP license (${settings.mompLicenseNo})",
+            pendingSyncId = syncId,
+            pendingType = "COMPANY_SETTINGS",
+            pendingPayload = mapOf(
+                "section" to "company",
+                "companyNameEn" to settings.companyNameEn,
+                "companyNameFa" to settings.companyNameFa,
+                "companyNamePs" to settings.companyNamePs,
+                "mompLicenseNo" to settings.mompLicenseNo,
+                "taxIdNo" to settings.taxIdNo,
+                "royaltyRateAfnPerMt" to settings.royaltyRateAfnPerMt,
+                "scaleDeviceId" to settings.scaleDeviceId,
+                "headquartersAddress" to settings.headquartersAddress,
+                "phoneContact" to settings.phoneContact,
+                "exportBorders" to settings.exportBorders,
+                "primaryBankName" to settings.primaryBankName,
+                "bankAccountAfn" to settings.bankAccountAfn,
+                "bankAccountUsd" to settings.bankAccountUsd,
+                "invoiceFooterNote" to settings.invoiceFooterNote,
+            ),
         ) { erp ->
             erp.copy(appSettings = settings)
         }
@@ -357,11 +383,19 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val target = _uiState.value.erp.weighbridgeTickets.firstOrNull { it.id == ticketId } ?: return
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "weighbridge_tickets",
             auditRef = target.ticketNumber,
             auditAction = "VOID_REQUEST",
             auditSummary = "Void requested: ${reason.trim()}",
+            pendingSyncId = syncId,
+            pendingType = "VOID_TICKET",
+            pendingPayload = VoidTicketSyncPayload(
+                ticketId = target.ticketNumber,
+                action = "REQUEST",
+                reason = reason.trim(),
+            ),
         ) { erp ->
             erp.copy(
                 weighbridgeTickets = erp.weighbridgeTickets.map {
@@ -379,11 +413,19 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
         }
         val target = _uiState.value.erp.weighbridgeTickets.firstOrNull { it.id == ticketId } ?: return
         val approver = _uiState.value.session?.fullName ?: "Owner"
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "weighbridge_tickets",
             auditRef = target.ticketNumber,
             auditAction = "VOID_APPROVE",
             auditSummary = "Void approved by $approver",
+            pendingSyncId = syncId,
+            pendingType = "VOID_TICKET",
+            pendingPayload = VoidTicketSyncPayload(
+                ticketId = target.ticketNumber,
+                action = "APPROVE",
+                reason = target.voidReason,
+            ),
         ) { erp ->
             erp.copy(
                 weighbridgeTickets = erp.weighbridgeTickets.map {
@@ -468,11 +510,26 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateFleetAsset(assetId: String, newStatus: String, addedHours: Double, note: String) {
         val target = _uiState.value.erp.fleetAssets.firstOrNull { it.id == assetId } ?: return
+        val syncId = UUID.randomUUID().toString()
+        val actionType = when {
+            newStatus == "OPERATIONAL" && target.status != "OPERATIONAL" -> "COMPLETE_SERVICE"
+            newStatus == "MAINTENANCE" && target.status != "MAINTENANCE" -> "LOG_BREAKDOWN"
+            else -> "UPDATE"
+        }
         mutateState(
             auditTable = "fleet_assets",
             auditRef = target.assetCode,
             auditAction = "UPDATE",
             auditSummary = "Updated ${target.assetCode} -> $newStatus",
+            pendingSyncId = syncId,
+            pendingType = "FLEET_UPDATE",
+            pendingPayload = mapOf(
+                "assetId" to target.assetCode,
+                "action" to actionType,
+                "status" to newStatus,
+                "addedHours" to addedHours,
+                "note" to note,
+            ),
         ) { erp ->
             erp.copy(
                 fleetAssets = erp.fleetAssets.map {
@@ -617,11 +674,25 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             supervisorName = _uiState.value.session?.fullName ?: "Supervisor",
             processedAt = Instant.now().toString(),
         )
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "processing_batches",
             auditRef = batchCode,
             auditAction = "CREATE",
             auditSummary = "Processed $outputMt MT ($saltGrade) into ${warehouse.code}",
+            pendingSyncId = syncId,
+            pendingType = "PROCESSING_BATCH",
+            pendingPayload = mapOf(
+                "batch" to mapOf(
+                    "intakeTonnageMt" to intakeMt,
+                    "outputTonnageMt" to outputMt,
+                    "saltGrade" to saltGrade.name,
+                    "iodinePpm" to iodinePpm,
+                    "moistureAfterPct" to moisturePct,
+                    "warehouseId" to warehouse.id,
+                    "warehouseCode" to warehouse.code,
+                )
+            ),
         ) { erp ->
             val existingIdx = erp.warehouseStock.indexOfFirst {
                 it.warehouseCode == warehouse.code && it.saltGrade == saltGrade
@@ -653,6 +724,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val trfCode = "TRF-${LocalDate.now().year}-${89 + _uiState.value.erp.inventoryTransfers.size}"
+        val cleanReason = reason.ifBlank { "Inter-warehouse dispatch" }
         val transfer = InventoryTransfer(
             id = "trf-${UUID.randomUUID().toString().take(8)}",
             transferCode = trfCode,
@@ -661,15 +733,28 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             toWarehouseCode = toWhCode,
             saltGrade = saltGrade,
             quantityMt = quantityMt,
-            reason = reason.ifBlank { "Inter-warehouse dispatch" },
+            reason = cleanReason,
             recordedBy = _uiState.value.session?.fullName ?: "Officer",
             createdAt = Instant.now().toString(),
         )
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "inventory_transfers",
             auditRef = trfCode,
             auditAction = "CREATE",
             auditSummary = "Transferred $quantityMt MT $saltGrade ($fromWhCode -> $toWhCode)",
+            pendingSyncId = syncId,
+            pendingType = "INVENTORY_TRANSFER",
+            pendingPayload = mapOf(
+                "transfer" to mapOf(
+                    "type" to "TRANSFER",
+                    "fromWarehouseCode" to fromWhCode,
+                    "toWarehouseCode" to toWhCode,
+                    "saltGrade" to saltGrade.name,
+                    "quantityMt" to quantityMt,
+                    "reason" to cleanReason,
+                )
+            ),
         ) { erp ->
             val updated = erp.warehouseStock.toMutableList()
             val fromIdx = updated.indexOfFirst { it.warehouseCode == fromWhCode && it.saltGrade == saltGrade }
@@ -718,6 +803,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             status = "ISSUED",
             issuedAt = Instant.now().toString(),
         )
+        val unitPriceAfn = if (quantityMt > 0) totalAfn / quantityMt else totalAfn
         val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "invoices",
@@ -730,6 +816,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
                 "action" to "sale",
                 "customerName" to customerName.trim(),
                 "quantityMt" to quantityMt,
+                "unitPriceAfn" to unitPriceAfn,
                 "totalAfn" to totalAfn,
                 "saltGrade" to saltGrade.name,
             ),
@@ -756,11 +843,18 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             recordedBy = _uiState.value.session?.fullName ?: "Finance Officer",
             recordedAt = Instant.now().toString(),
         )
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "invoices",
             auditRef = target.invoiceNumber,
             auditAction = "PAYMENT",
             auditSummary = "Received $amountAfn AFN ($method) against ${target.invoiceNumber}",
+            pendingSyncId = syncId,
+            pendingType = "INVOICE_PAYMENT",
+            pendingPayload = mapOf(
+                "invoiceId" to target.invoiceNumber,
+                "paymentAfn" to amountAfn,
+            ),
         ) { erp ->
             erp.copy(
                 invoices = erp.invoices.map { inv ->
@@ -805,11 +899,26 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             recordedBy = _uiState.value.session?.fullName ?: "Finance Officer",
             recordedAt = Instant.now().toString(),
         )
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "financial_ledger",
             auditRef = entry.id,
             auditAction = "CREATE",
             auditSummary = "Posted $entryType ($method): $amount ${currency.code} — $counterparty",
+            pendingSyncId = syncId,
+            pendingType = "FINANCE_ENTRY",
+            pendingPayload = mapOf(
+                "entry" to mapOf(
+                    "entryType" to entryType,
+                    "counterparty" to counterparty.trim(),
+                    "currency" to currency.code,
+                    "amount" to amount,
+                    "lockedUsdToAfn" to fx,
+                    "method" to method,
+                    "hawalaSarafName" to sarafName?.takeIf { it.isNotBlank() },
+                    "hawalaCode" to hawalaCode?.takeIf { it.isNotBlank() },
+                )
+            ),
         ) { erp ->
             erp.copy(financialLedger = listOf(entry) + erp.financialLedger)
         }
@@ -823,11 +932,18 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             "FILED" -> "PAID"
             else -> "PAID"
         }
+        val syncId = UUID.randomUUID().toString()
         mutateState(
             auditTable = "momp_royalties",
             auditRef = target.periodLabel,
             auditAction = "STATUS",
             auditSummary = "Marked MoMP royalty ${target.periodLabel} as $next",
+            pendingSyncId = syncId,
+            pendingType = "ROYALTY_STATUS",
+            pendingPayload = mapOf(
+                "royaltyId" to target.periodLabel,
+                "status" to next,
+            ),
         ) { erp ->
             erp.copy(
                 mompRoyalties = erp.mompRoyalties.map {
@@ -851,7 +967,23 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             outstandingAfn = 0.0,
             preferredCurrency = preferred,
         )
-        mutateState("customers", code, "CREATE", "Added buyer $companyName") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "customers",
+            auditRef = code,
+            auditAction = "CREATE",
+            auditSummary = "Added buyer $companyName",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "customer",
+                "companyName" to companyName.trim(),
+                "customerType" to customerType,
+                "phone" to phone.trim(),
+                "creditLimitAfn" to creditLimitAfn,
+                "preferredCurrency" to preferred.code,
+            ),
+        ) { erp ->
             erp.copy(customers = listOf(account) + erp.customers)
         }
         showMessage("Customer $code added")
@@ -860,6 +992,7 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     fun addContract(customerName: String, saltGrade: SaltGrade, contractedMt: Double, tierPriceAfn: Double, validUntil: String) {
         if (customerName.isBlank() || contractedMt <= 0) return
         val code = "CTR-${LocalDate.now().year}-${(5 + _uiState.value.erp.contracts.size).toString().padStart(2, '0')}"
+        val cleanValidUntil = validUntil.ifBlank { "2027-12-31" }
         val contract = TonnageContract(
             id = "ctr-${UUID.randomUUID().toString().take(8)}",
             contractCode = code,
@@ -869,10 +1002,26 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             deliveredMt = 0.0,
             tierPriceAfnPerMt = tierPriceAfn,
             currency = CurrencyCode.AFN,
-            validUntil = validUntil.ifBlank { "2027-12-31" },
+            validUntil = cleanValidUntil,
             status = "ACTIVE",
         )
-        mutateState("contracts", code, "CREATE", "Signed contract $code for $customerName ($contractedMt MT)") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "contracts",
+            auditRef = code,
+            auditAction = "CREATE",
+            auditSummary = "Signed contract $code for $customerName ($contractedMt MT)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "contract",
+                "customerName" to customerName.trim(),
+                "saltGrade" to saltGrade.name,
+                "contractedMt" to contractedMt,
+                "tierPriceAfnPerMt" to tierPriceAfn,
+                "validUntil" to cleanValidUntil,
+            ),
+        ) { erp ->
             erp.copy(contracts = listOf(contract) + erp.contracts)
         }
         showMessage("Contract $code created")
@@ -882,27 +1031,72 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addQcTest(batchCode: String, saltGrade: SaltGrade, purity: Double, moisture: Double, iodine: Double, insoluble: Double) {
         val code = "QC-${LocalDate.now().year}-${503 + _uiState.value.erp.qcLabTests.size}"
-        val passed = purity >= 97.5 && moisture <= 3.0 && insoluble <= 0.5
+        val isIodized = saltGrade.name.startsWith("REFINED_IODIZED")
+        val status = if (isIodized) {
+            if (purity >= 97.0 && moisture <= 3.0 && iodine in 30.0..60.0 && insoluble <= 0.5) {
+                "PASS_FOOD_GRADE"
+            } else {
+                "FAIL_REPROCESS"
+            }
+        } else {
+            if (purity >= 92.0 && moisture <= 3.0 && insoluble <= 0.5) {
+                "PASS_INDUSTRIAL"
+            } else {
+                "FAIL_REPROCESS"
+            }
+        }
+        val cleanBatchCode = batchCode.ifBlank { "BATCH-GEN" }
         val test = QcLabTest(
             testCode = code,
-            batchCode = batchCode.ifBlank { "BATCH-GEN" },
+            batchCode = cleanBatchCode,
             saltGrade = saltGrade.name,
             naClPurityPct = purity,
             moisturePct = moisture,
             iodinePpm = iodine,
             insolublePct = insoluble,
-            status = if (passed) "PASSED" else "HOLD",
+            status = status,
             testedBy = _uiState.value.session?.fullName ?: "Lab Officer",
             testedAt = Instant.now().toString(),
         )
-        mutateState("qc_lab_tests", code, "CREATE", "QC test $code (${test.status}) — NaCl $purity%") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "qc_lab_tests",
+            auditRef = code,
+            auditAction = "CREATE",
+            auditSummary = "QC test $code (${test.status}) — NaCl $purity%",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "qc",
+                "batchCode" to cleanBatchCode,
+                "saltGrade" to saltGrade.name,
+                "naClPurityPct" to purity,
+                "moisturePct" to moisture,
+                "iodinePpm" to iodine,
+                "insolublePct" to insoluble,
+            ),
+        ) { erp ->
             erp.copy(qcLabTests = listOf(test) + erp.qcLabTests)
         }
         showMessage("QC Lab Test $code: ${test.status}")
     }
 
     fun addConsumableOrAdjust(skuCode: String, deltaQty: Double) {
-        mutateState("consumables", skuCode, "ADJUST", "Adjusted $skuCode by $deltaQty") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "consumables",
+            auditRef = skuCode,
+            auditAction = "ADJUST",
+            auditSummary = "Adjusted $skuCode by $deltaQty",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "consumable-adjust",
+                "skuCode" to skuCode,
+                "deltaQty" to deltaQty,
+                "direction" to if (deltaQty >= 0) "restock" else "issue",
+            ),
+        ) { erp ->
             erp.copy(
                 consumables = erp.consumables.map {
                     if (it.skuCode == skuCode) it.copy(stockQty = maxOf(0.0, it.stockQty + deltaQty)) else it
@@ -915,8 +1109,26 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     fun addConsumableItem(itemName: String, category: String, unit: String, qty: Double, reorder: Double, unitCost: Double) {
         if (itemName.isBlank()) return
         val sku = "SKU-${(100 + _uiState.value.erp.consumables.size)}"
-        val item = ConsumableItem(sku, itemName.trim(), category, unit.ifBlank { "pcs" }, qty, reorder, unitCost)
-        mutateState("consumables", sku, "CREATE", "Added consumable $itemName") { erp ->
+        val cleanUnit = unit.ifBlank { "pcs" }
+        val item = ConsumableItem(sku, itemName.trim(), category, cleanUnit, qty, reorder, unitCost)
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "consumables",
+            auditRef = sku,
+            auditAction = "CREATE",
+            auditSummary = "Added consumable $itemName",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "consumable",
+                "itemName" to itemName.trim(),
+                "category" to category,
+                "unit" to cleanUnit,
+                "stockQty" to qty,
+                "reorderLevel" to reorder,
+                "unitCostAfn" to unitCost,
+            ),
+        ) { erp ->
             erp.copy(consumables = listOf(item) + erp.consumables)
         }
         showMessage("Item $sku added to stores")
@@ -925,18 +1137,37 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     fun addExportShipment(customsDecl: String, borderPost: String, buyer: String, plate: String, tonnageMt: Double, freightAfn: Double) {
         if (buyer.isBlank() || tonnageMt <= 0) return
         val code = "EXP-${LocalDate.now().year}-${73 + _uiState.value.erp.exportShipments.size}"
+        val cleanDecl = customsDecl.ifBlank { "AFG-CUS-$code" }
+        val cleanPlate = plate.trim().uppercase()
         val shipment = ExportShipment(
             shipmentCode = code,
-            customsDeclNo = customsDecl.ifBlank { "AFG-CUS-$code" },
+            customsDeclNo = cleanDecl,
             borderPost = borderPost,
             buyerName = buyer.trim(),
-            truckPlate = plate.trim().uppercase(),
+            truckPlate = cleanPlate,
             tonnageMt = tonnageMt,
             freightAfn = freightAfn,
             status = "AT_MINE",
             updatedAt = Instant.now().toString(),
         )
-        mutateState("export_shipments", code, "CREATE", "Created export shipment $code ($borderPost)") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "export_shipments",
+            auditRef = code,
+            auditAction = "CREATE",
+            auditSummary = "Created export shipment $code ($borderPost)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "export",
+                "customsDeclNo" to cleanDecl,
+                "borderPost" to borderPost,
+                "buyerName" to buyer.trim(),
+                "truckPlate" to cleanPlate,
+                "tonnageMt" to tonnageMt,
+                "freightAfn" to freightAfn,
+            ),
+        ) { erp ->
             erp.copy(exportShipments = listOf(shipment) + erp.exportShipments)
         }
         showMessage("Export shipment $code logged")
@@ -949,7 +1180,19 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             "BORDER_CLEARED" to "DELIVERED",
             "DELIVERED" to "DELIVERED",
         )
-        mutateState("export_shipments", shipmentCode, "ADVANCE", "Advanced shipment $shipmentCode status") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "export_shipments",
+            auditRef = shipmentCode,
+            auditAction = "ADVANCE",
+            auditSummary = "Advanced shipment $shipmentCode status",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "export-advance",
+                "shipmentCode" to shipmentCode,
+            ),
+        ) { erp ->
             erp.copy(
                 exportShipments = erp.exportShipments.map {
                     if (it.shipmentCode == shipmentCode) {
@@ -968,7 +1211,22 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
         }
         val num = "JRN-${LocalDate.now().year}-${303 + _uiState.value.erp.journals.size}"
         val rec = JournalRecord(num, LocalDate.now().toString(), memo.trim(), debitCode, creditCode, amountAfn)
-        mutateState("journals", num, "CREATE", "Posted journal $num ($debitCode / $creditCode: $amountAfn AFN)") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "journals",
+            auditRef = num,
+            auditAction = "CREATE",
+            auditSummary = "Posted journal $num ($debitCode / $creditCode: $amountAfn AFN)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "journal",
+                "memo" to memo.trim(),
+                "debitAccountCode" to debitCode,
+                "creditAccountCode" to creditCode,
+                "amountAfn" to amountAfn,
+            ),
+        ) { erp ->
             erp.copy(
                 journals = listOf(rec) + erp.journals,
                 glAccounts = erp.glAccounts.map { acc ->
@@ -986,8 +1244,26 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     fun addMineExpense(category: String, description: String, payee: String, amountAfn: Double, receiptRef: String) {
         if (description.isBlank() || amountAfn <= 0) return
         val code = "EXP-M-${206 + _uiState.value.erp.mineExpenses.size}"
-        val exp = MineExpense(code, category, description.trim(), payee.trim(), amountAfn, "1010", receiptRef.ifBlank { "RCP-$code" }, LocalDate.now().toString())
-        mutateState("mine_expenses", code, "CREATE", "Recorded mine expense $code ($amountAfn AFN)") { erp ->
+        val cleanReceipt = receiptRef.ifBlank { "RCP-$code" }
+        val exp = MineExpense(code, category, description.trim(), payee.trim(), amountAfn, "1010", cleanReceipt, LocalDate.now().toString())
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "mine_expenses",
+            auditRef = code,
+            auditAction = "CREATE",
+            auditSummary = "Recorded mine expense $code ($amountAfn AFN)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "expense",
+                "category" to category,
+                "description" to description.trim(),
+                "payee" to payee.trim(),
+                "amountAfn" to amountAfn,
+                "paymentAccountCode" to "1010",
+                "receiptRef" to cleanReceipt,
+            ),
+        ) { erp ->
             erp.copy(mineExpenses = listOf(exp) + erp.mineExpenses)
         }
         showMessage("Expense $code recorded")
@@ -996,18 +1272,48 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
     fun addSupplierBill(supplier: String, category: String, amountAfn: Double, dueDate: String) {
         if (supplier.isBlank() || amountAfn <= 0) return
         val num = "BILL-${LocalDate.now().year}-${120 + _uiState.value.erp.supplierBills.size}"
-        val bill = SupplierBill(num, supplier.trim(), category, amountAfn, dueDate.ifBlank { LocalDate.now().plusDays(15).toString() }, "UNPAID", "")
-        mutateState("supplier_bills", num, "CREATE", "Logged supplier bill $num ($supplier)") { erp ->
+        val cleanDueDate = dueDate.ifBlank { LocalDate.now().plusDays(15).toString() }
+        val bill = SupplierBill(num, supplier.trim(), category, amountAfn, cleanDueDate, "UNPAID", "")
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "supplier_bills",
+            auditRef = num,
+            auditAction = "CREATE",
+            auditSummary = "Logged supplier bill $num ($supplier)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "bill",
+                "supplierName" to supplier.trim(),
+                "category" to category,
+                "amountAfn" to amountAfn,
+                "dueDate" to cleanDueDate,
+            ),
+        ) { erp ->
             erp.copy(supplierBills = listOf(bill) + erp.supplierBills)
         }
         showMessage("Supplier bill $num added")
     }
 
     fun paySupplierBill(billNumber: String, paymentRef: String) {
-        mutateState("supplier_bills", billNumber, "PAY", "Paid supplier bill $billNumber ($paymentRef)") { erp ->
+        val cleanRef = paymentRef.ifBlank { "CASH-PAID" }
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "supplier_bills",
+            auditRef = billNumber,
+            auditAction = "PAY",
+            auditSummary = "Paid supplier bill $billNumber ($cleanRef)",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "pay-bill",
+                "billNumber" to billNumber,
+                "paymentRef" to cleanRef,
+            ),
+        ) { erp ->
             erp.copy(
                 supplierBills = erp.supplierBills.map {
-                    if (it.billNumber == billNumber) it.copy(status = "PAID", paymentRef = paymentRef.ifBlank { "CASH-PAID" }) else it
+                    if (it.billNumber == billNumber) it.copy(status = "PAID", paymentRef = cleanRef) else it
                 }
             )
         }
@@ -1016,7 +1322,20 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun payGovernmentObligation(code: String, amountAfn: Double) {
         if (amountAfn <= 0) return
-        mutateState("government_obligations", code, "PAY", "Recorded $amountAfn AFN progress on $code") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "government_obligations",
+            auditRef = code,
+            auditAction = "PAY",
+            auditSummary = "Recorded $amountAfn AFN progress on $code",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "gov-pay",
+                "obligationCode" to code,
+                "amountAfn" to amountAfn,
+            ),
+        ) { erp ->
             erp.copy(
                 governmentObligations = erp.governmentObligations.map { ob ->
                     if (ob.obligationCode == code) {
@@ -1088,10 +1407,22 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun payEmployeeSalary(employeeId: String) {
         val emp = _uiState.value.erp.payrollRecords.firstOrNull { it.id == employeeId } ?: return
-        mutateState("payroll", emp.employeeCode, "PAY", "Paid net salary ${emp.netPayableAfn} AFN to ${emp.fullName}") { erp ->
+        val syncId = UUID.randomUUID().toString()
+        mutateState(
+            auditTable = "payroll",
+            auditRef = emp.employeeCode,
+            auditAction = "PAY",
+            auditSummary = "Paid net salary ${emp.netPayableAfn} AFN to ${emp.fullName}",
+            pendingSyncId = syncId,
+            pendingType = "OPERATION",
+            pendingPayload = mapOf(
+                "action" to "pay-salary",
+                "employeeCode" to emp.employeeCode,
+            ),
+        ) { erp ->
             erp.copy(
                 payrollRecords = erp.payrollRecords.map {
-                    if (it.id == employeeId) it.copy(salaryStatus = "PAID") else it
+                    if (it.id == employeeId) it.copy(salaryStatus = "PAID", netPayableAfn = 0.0) else it
                 }
             )
         }

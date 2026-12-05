@@ -4,12 +4,6 @@ import { TRANSLATIONS } from "@/lib/i18n";
 import { PHASE2_TRANSLATIONS } from "@/lib/i18n-phase2";
 import { UI_TEXT } from "@/lib/ui-text";
 
-export const EMPTY_TRANSLATION_CATALOG: TranslationCatalog = {
-  en: {},
-  fa: {},
-  ps: {},
-};
-
 export function flattenTranslations(value: unknown, prefix = ""): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const flattened: Record<string, string> = {};

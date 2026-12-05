@@ -152,7 +152,7 @@ private fun HubCategoryGrid(
 ) {
     val c = LocalMineColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MineSectionHeader(title = title, trailingText = "${tiles.size}")
+        MineSectionHeader(title = title)
         tiles.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,24 +169,20 @@ private fun HubCategoryGrid(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.accentSubtle)
-                                    .border(1.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(tile.icon, contentDescription = tile.title, tint = c.accent, modifier = Modifier.size(19.dp))
-                            }
+                            Icon(
+                                tile.icon,
+                                contentDescription = tile.title,
+                                tint = c.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
                             Icon(
                                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = c.textMuted,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             tile.title,
                             style = MaterialTheme.typography.titleSmall,

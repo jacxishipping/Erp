@@ -22,12 +22,14 @@ data class LoginResponse(
     val user: LoginUserDto,
 )
 
-data class TicketCreateRequest(
-    val ticket: WeighbridgeTicket,
-)
-
 data class VoidTicketRequest(
     val action: String, // "REQUEST" | "APPROVE"
+    val reason: String? = null,
+)
+
+data class VoidTicketSyncPayload(
+    val ticketId: String,
+    val action: String,
     val reason: String? = null,
 )
 
@@ -106,20 +108,35 @@ interface ErpApiService {
     @POST("api/v1/sync/batch")
     suspend fun syncBatch(@Body request: SyncBatchRequest): Response<SyncBatchResponse>
 
-    @POST("api/v1/weighbridge/tickets")
-    suspend fun createTicket(@Body request: TicketCreateRequest): Response<Map<String, Any>>
-
     @POST("api/v1/weighbridge/tickets/{id}/void")
     suspend fun voidTicket(
         @Path("id") ticketId: String,
         @Body request: VoidTicketRequest,
     ): Response<GenericOkResponse>
 
-    @POST("api/v1/extraction-logs")
-    suspend fun createExtractionLog(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, Any>>
+    @POST("api/v1/fleet")
+    suspend fun updateFleetAsset(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
+
+    @POST("api/v1/processing")
+    suspend fun createProcessingBatch(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
+
+    @POST("api/v1/inventory/transfer")
+    suspend fun createInventoryTransfer(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
+
+    @POST("api/v1/finance")
+    suspend fun postFinanceEntry(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
+
+    @PATCH("api/v1/finance")
+    suspend fun updateRoyaltyStatus(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
+
+    @PATCH("api/v1/contracts")
+    suspend fun recordInvoicePayment(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
 
     @POST("api/v1/operations")
     suspend fun runOperation(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<GenericOkResponse>
+
+    @POST("api/v1/settings")
+    suspend fun saveCompanySettings(@Body payload: Map<String, @JvmSuppressWildcards Any?>): Response<Map<String, @JvmSuppressWildcards Any?>>
 
     @POST("api/v1/settings")
     suspend fun saveZoneSettings(@Body request: SaveZoneSettingsRequest): Response<SaveZoneSettingsResponse>
@@ -129,7 +146,4 @@ interface ErpApiService {
 
     @POST("api/v1/admin/records")
     suspend fun mutateAdminRecord(@Body request: AdminRecordMutationRequest): Response<Map<String, @JvmSuppressWildcards Any?>>
-
-    @GET("api/v1/health")
-    suspend fun health(): Response<Map<String, Any>>
 }

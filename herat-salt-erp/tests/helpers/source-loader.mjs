@@ -72,11 +72,13 @@ export function loadSources({ state = fixture(), pool = null, mocks = {}, realMi
     });
     const localRequire = (specifier) => {
       if (Object.hasOwn(overrides, specifier)) return overrides[specifier];
-      if (specifier.startsWith("@/")) {
-        const relative = specifier.slice(2);
-        const extension = [".ts", ".tsx"].find((suffix) => fs.existsSync(path.join(projectRoot, "src", relative + suffix)));
-        if (!extension) throw new Error(`Source module not found: ${specifier}`);
-        return load(relative + extension);
+      if (specifier.startsWith("@/") || specifier.startsWith("./") || specifier.startsWith("../")) {
+        const targetBase = specifier.startsWith("@/")
+          ? path.join(projectRoot, "src", specifier.slice(2))
+          : path.resolve(path.dirname(filename), specifier);
+        const extension = ["", ".ts", ".tsx", ".mjs", ".js"].find((suffix) => fs.existsSync(targetBase + suffix) && fs.statSync(targetBase + suffix).isFile());
+        if (extension === undefined) throw new Error(`Source module not found: ${specifier}`);
+        return load(path.relative(path.join(projectRoot, "src"), targetBase + extension));
       }
       return require(specifier);
     };

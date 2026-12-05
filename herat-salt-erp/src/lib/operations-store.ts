@@ -103,24 +103,52 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
   const customerName = text(body.customerName);
   const grade = gradeOf(body.saltGrade);
   const qty = positive(body.quantityMt, "Quantity");
-  const price = positive(body.unitPriceAfn, "Price");
+  const rawPrice =
+    numberOf(body.unitPriceAfn) > 0
+      ? numberOf(body.unitPriceAfn)
+      : qty > 0 && numberOf(body.totalAfn) > 0
+        ? numberOf(body.totalAfn) / qty
+        : 0;
+  const price = positive(rawPrice, "Price");
   const payment = String(body.payment || "CREDIT");
   const paidNow = payment === "CASH" || payment === "BANK_TRANSFER" || payment === "HAWALA";
   const debitAccount = payment === "CASH" ? "1000" : payment === "BANK_TRANSFER" ? "1010" : payment === "HAWALA" ? "1020" : "1200";
   const hawalaRef = payment === "HAWALA" ? text(body.hawalaRef) : "";
   const linkedTicket = String(body.ticketNumber || "").trim();
-  const customer = erpStore.customers.find((item) => item.companyName === customerName);
-  if (!customer) throw new Error("Add the buyer before recording a sale.");
+  let customer = erpStore.customers.find(
+    (item) => item.companyName.toLowerCase() === customerName.toLowerCase()
+  );
+  if (!customer) {
+    const code = nextCode("CUS-HRT", erpStore.customers.map((item) => item.code));
+    await pool.query(
+      `INSERT INTO customers (code, company_name, customer_type, credit_limit_afn, outstanding_afn, preferred_currency)
+       VALUES ($1,$2,'WHOLESALER',0,0,'AFN')
+       ON CONFLICT (code) DO NOTHING`,
+      [code, customerName]
+    );
+    customer = {
+      id: `cust-${code}`,
+      code,
+      companyName: customerName,
+      customerType: "WHOLESALER",
+      phone: "",
+      creditLimitAfn: 0,
+      outstandingAfn: 0,
+      preferredCurrency: "AFN",
+    };
+    erpStore.customers.unshift(customer);
+  }
   const dbCustomer = await pool.query("SELECT id FROM customers WHERE code = $1", [customer.code]);
   if (!dbCustomer.rows[0]) throw new Error("That buyer is not in the database.");
   const total = Math.round(qty * price);
   const fx = await exchange(pool);
   const invoiceNumber = nextCode("INV", erpStore.invoices.map((item) => item.invoiceNumber));
   let ticketId: string | null = null;
-  if (linkedTicket) {
+  if (linkedTicket && linkedTicket !== "DIRECT-SALE") {
     const ticket = await pool.query("SELECT id FROM weighbridge_tickets WHERE ticket_number = $1", [linkedTicket]);
-    if (!ticket.rows[0]) throw new Error("That kanta ticket was not found.");
-    ticketId = String(ticket.rows[0].id);
+    if (ticket.rows[0]) {
+      ticketId = String(ticket.rows[0].id);
+    }
   }
   await pool.query(
     `INSERT INTO invoices (
@@ -141,11 +169,11 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
       userId,
     ]
   );
-  await postJournal(pool, userId, debitAccount, "4000", total, `Spot sale ${invoiceNumber} — ${customerName}`);
+  await postJournal(pool, userId, debitAccount, "4000", total, `Spot sale ${invoiceNumber} — ${customer.companyName}`);
   if (paidNow) {
     await ledger(pool, userId, {
       entryType: "RECEIVABLE_PAYMENT",
-      counterparty: customerName,
+      counterparty: customer.companyName,
       amount: total,
       method: payment === "BANK_TRANSFER" ? "BANK_TRANSFER" : payment === "HAWALA" ? "HAWALA" : "CASH",
       reference: hawalaRef || invoiceNumber,
@@ -155,13 +183,16 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
     customer.outstandingAfn += total;
   }
   const contract = erpStore.contracts.find(
-    (item) => item.customerName === customerName && item.saltGrade === grade && item.status === "ACTIVE"
+    (item) =>
+      item.customerName.toLowerCase() === customer.companyName.toLowerCase() &&
+      item.saltGrade === grade &&
+      item.status === "ACTIVE"
   );
   if (contract) {
     await pool.query(
       `UPDATE tonnage_contracts SET delivered_mt = delivered_mt + $3
-       WHERE customer_name = $1 AND salt_grade = $2 AND status = 'ACTIVE'`,
-      [customerName, grade, qty]
+       WHERE lower(customer_name) = lower($1) AND salt_grade = $2 AND status = 'ACTIVE'`,
+      [customer.companyName, grade, qty]
     );
     contract.deliveredMt = Math.round((contract.deliveredMt + qty) * 1000) / 1000;
   }
@@ -169,7 +200,7 @@ async function createSale(pool: PoolClient, userId: string | null, body: Record<
     id: `inv-${invoiceNumber}`,
     invoiceNumber,
     ticketNumber: linkedTicket,
-    customerName,
+    customerName: customer.companyName,
     quantityMt: qty,
     totalAfn: total,
     paidAfn: paidNow ? total : 0,
@@ -186,11 +217,13 @@ async function addCustomer(pool: PoolClient, body: Record<string, unknown>) {
   const contactName = String(body.contactName || "").trim();
   const address = String(body.address || "").trim();
   const customerType = CUSTOMER_TYPES.has(String(body.customerType)) ? String(body.customerType) : "WHOLESALER";
+  const creditLimitAfn = Math.max(0, numberOf(body.creditLimitAfn));
+  const preferredCurrency = String(body.preferredCurrency || "AFN").toUpperCase() === "USD" ? "USD" : "AFN";
   const code = nextCode("CUS-HRT", erpStore.customers.map((item) => item.code));
   await pool.query(
     `INSERT INTO customers (code, company_name, contact_name, phone, address_herat, customer_type, credit_limit_afn, outstanding_afn, preferred_currency)
-     VALUES ($1,$2,$3,$4,$5,$6,0,0,'AFN')`,
-    [code, companyName, contactName || null, phone || null, address || null, customerType]
+     VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8)`,
+    [code, companyName, contactName || null, phone || null, address || null, customerType, creditLimitAfn, preferredCurrency]
   );
   const customer: CustomerAccount = {
     id: `cust-${code}`,
@@ -198,9 +231,9 @@ async function addCustomer(pool: PoolClient, body: Record<string, unknown>) {
     companyName,
     customerType: customerType as CustomerAccount["customerType"],
     phone,
-    creditLimitAfn: 0,
+    creditLimitAfn,
     outstandingAfn: 0,
-    preferredCurrency: "AFN",
+    preferredCurrency,
   };
   erpStore.customers.unshift(customer);
   return `Added buyer ${companyName}.`;
@@ -208,9 +241,13 @@ async function addCustomer(pool: PoolClient, body: Record<string, unknown>) {
 
 async function addContract(pool: PoolClient, body: Record<string, unknown>) {
   const customerName = text(body.customerName);
-  if (!erpStore.customers.some((item) => item.companyName === customerName)) {
+  const existingCustomer = erpStore.customers.find(
+    (item) => item.companyName.toLowerCase() === customerName.toLowerCase()
+  );
+  if (!existingCustomer) {
     throw new Error("Add the buyer before opening a contract.");
   }
+  const canonicalCustomerName = existingCustomer.companyName;
   const grade = gradeOf(body.saltGrade);
   const contractedMt = positive(body.contractedMt, "Contracted tons");
   const price = positive(body.tierPriceAfnPerMt, "Price");
@@ -220,12 +257,12 @@ async function addContract(pool: PoolClient, body: Record<string, unknown>) {
     `INSERT INTO tonnage_contracts (
        contract_code, customer_name, salt_grade, contracted_mt, delivered_mt, tier_price_afn_per_mt, currency, valid_until, status
      ) VALUES ($1,$2,$3,$4,0,$5,'AFN',$6,'ACTIVE')`,
-    [code, customerName, grade, contractedMt, price, validUntil || null]
+    [code, canonicalCustomerName, grade, contractedMt, price, validUntil || null]
   );
   erpStore.contracts.unshift({
     id: `ctr-${code}`,
     contractCode: code,
-    customerName,
+    customerName: canonicalCustomerName,
     saltGrade: grade,
     contractedMt,
     deliveredMt: 0,
@@ -338,9 +375,19 @@ async function adjustConsumable(pool: PoolClient, userId: string | null, body: R
   const sku = text(body.skuCode);
   const item = erpStore.consumables.find((row) => row.skuCode === sku);
   if (!item) throw new Error("That store item was not found.");
-  const restock = body.direction === "restock";
-  const delta = item.unit.toLowerCase() === "liters" ? 500 : item.unit.toLowerCase() === "bags" ? 1000 : 10;
-  item.stockQty = restock ? Math.round((item.stockQty + delta) * 10) / 10 : Math.max(0, Math.round((item.stockQty - delta) * 10) / 10);
+  const explicitDelta = numberOf(body.deltaQty);
+  const hasExplicitDelta = body.deltaQty !== undefined && Number.isFinite(Number(body.deltaQty)) && explicitDelta !== 0;
+  const restock = hasExplicitDelta ? explicitDelta > 0 : body.direction === "restock";
+  const delta = hasExplicitDelta
+    ? Math.abs(explicitDelta)
+    : item.unit.toLowerCase() === "liters"
+      ? 500
+      : item.unit.toLowerCase() === "bags"
+        ? 1000
+        : 10;
+  item.stockQty = restock
+    ? Math.round((item.stockQty + delta) * 10) / 10
+    : Math.max(0, Math.round((item.stockQty - delta) * 10) / 10);
   await pool.query("UPDATE consumable_items SET stock_qty = $2, updated_at = NOW() WHERE sku_code = $1", [sku, item.stockQty]);
   if (restock) {
     const cost = Math.round(delta * item.unitCostAfn);

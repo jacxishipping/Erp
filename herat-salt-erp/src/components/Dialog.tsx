@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useContext, useEffect, useRef } from "react";
+import { UiLanguage } from "@/components/AsyncForm";
 
 export function Dialog({ children, label, onClose, className = "", busy = false }: { children: React.ReactNode; label: string; onClose: () => void; className?: string; busy?: boolean }) {
+  const lang = useContext(UiLanguage);
+  const dir = lang === "en" ? "ltr" : "rtl";
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -17,7 +20,7 @@ export function Dialog({ children, label, onClose, className = "", busy = false 
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, []);
-  return <dialog ref={ref} aria-label={label} className={`erp-dialog ${className}`} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={ref} dir={dir} lang={lang} aria-label={label} className={`erp-dialog ${className}`} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     {children}
   </dialog>;
 }

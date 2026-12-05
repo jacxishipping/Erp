@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
 import { Copy, Download, FileText, Landmark, Lock, MessageCircle, Plus, Printer, Wallet, X } from "lucide-react";
@@ -74,6 +75,7 @@ export function FinanceSalesModule({
   const [hawalaSarafName, setHawalaSarafName] = useState("Saraf Aria (Herat Chowk Gulha)");
   const [hawalaCode, setHawalaCode] = useState("");
   const [bankRef, setBankRef] = useState("");
+  const [activeSection, setActiveSection] = useState<"ledger" | "customers" | "contracts" | "royalties">("ledger");
 
   if (!perms.canViewFinancials) {
     return (
@@ -100,8 +102,7 @@ export function FinanceSalesModule({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) return;
     await onCreateEntry({
@@ -132,16 +133,67 @@ export function FinanceSalesModule({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button type="button" onClick={onExportCsv} className="btn"><Download className="h-3.5 w-3.5" /> {t2.exportCsv}</button>
           {perms.canManageFinance && (
-            <button type="button" onClick={() => setShowForm((v) => !v)} className="btn btn-primary">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection("ledger");
+                setShowForm((v) => !v);
+              }}
+              className="btn btn-primary"
+            >
               <Plus className="h-3.5 w-3.5" /> {t2.finance.newPaymentBtn}
             </button>
           )}
         </div>
       </div>
 
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "ledger"}
+          onClick={() => setActiveSection("ledger")}
+          className={`tab-underline ${activeSection === "ledger" ? "active" : ""}`}
+        >
+          <span>{t2.finance.ledgerTitle}</span>
+          <span className="tab-count">{financialLedger.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "customers"}
+          onClick={() => setActiveSection("customers")}
+          className={`tab-underline ${activeSection === "customers" ? "active" : ""}`}
+        >
+          <span>{t.nav.customers}</span>
+          <span className="tab-count">{customers.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "contracts"}
+          onClick={() => setActiveSection("contracts")}
+          className={`tab-underline ${activeSection === "contracts" ? "active" : ""}`}
+        >
+          <span>{t2.finance.contractsTitle} &amp; {t2.finance.invoicesTitle}</span>
+          <span className="tab-count">{contracts.length + invoices.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "royalties"}
+          onClick={() => setActiveSection("royalties")}
+          className={`tab-underline ${activeSection === "royalties" ? "active" : ""}`}
+        >
+          <span>{t2.finance.mompTitle}</span>
+          <span className="tab-count">{mompRoyalties.length}</span>
+        </button>
+      </div>
+
       {/* Simple Guided Payment Form */}
       {showForm && perms.canManageFinance && (
-        <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter" fieldsetClassName="async-fields space-y-5">
           {/* Step 1: Plain-language Type Buttons */}
           <div className="flex flex-wrap gap-2">
             {([
@@ -176,7 +228,10 @@ export function FinanceSalesModule({
             </Field>
 
             <div className="space-y-1.5">
-              <span className="field-label">{t2.finance.amount}</span>
+              <span className="field-label">
+                <span>{t2.finance.amount}</span>
+                <span className="field-req" aria-hidden="true">*</span>
+              </span>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -185,13 +240,25 @@ export function FinanceSalesModule({
                   step="any"
                   placeholder="0"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => setAmount(normalizeNumericInput(e.target.value))}
                   className="field w-full mono text-base font-semibold"
                 />
                 <div className="inline-flex p-0.5 rounded-lg gap-0.5 shrink-0" style={{ background: "var(--bg-elevated)" }}>
                   <button type="button" onClick={() => setEntryCurrency("AFN")} className={`chip py-1 px-2 ${entryCurrency === "AFN" ? "active" : ""}`}>AFN</button>
                   <button type="button" onClick={() => setEntryCurrency("USD")} className={`chip py-1 px-2 ${entryCurrency === "USD" ? "active" : ""}`}>USD</button>
                 </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                {(entryCurrency === "AFN" ? [10000, 25000, 50000, 100000] : [200, 500, 1000, 2500]).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAmount(String(preset))}
+                    className={`chip py-0.5 px-2 mono ${amount === String(preset) ? "active" : ""}`}
+                  >
+                    {preset.toLocaleString("en-US")}
+                  </button>
+                ))}
               </div>
               {matchedCustomer && matchedCustomer.outstandingAfn > 0 && (
                 <button
@@ -257,11 +324,11 @@ export function FinanceSalesModule({
             <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
             <button type="submit" className="btn btn-primary">{t2.finance.recordPayment}</button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
-      {/* Customer Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Tab Panel: Customer Cards */}
+      <div className={activeSection === "customers" ? "grid grid-cols-1 md:grid-cols-3 gap-4 anim-enter" : "hidden print-tab-panel grid grid-cols-1 md:grid-cols-3 gap-4"} hidden={activeSection !== "customers"}>
         {customers.map((c) => {
           const hasLimit = Number(c.creditLimitAfn) > 0;
           const pct = hasLimit ? Math.min(100, Math.round((c.outstandingAfn / c.creditLimitAfn) * 100)) : 0;
@@ -300,8 +367,8 @@ export function FinanceSalesModule({
         })}
       </div>
 
-      {/* Financial Ledger */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: Financial Ledger */}
+      <div className={activeSection === "ledger" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "ledger"}>
         <div className="table-header-icon"><Wallet className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /><span>{t2.finance.ledgerTitle}</span></div>
         <div className="table-wrap">
           <DataTable tableId="financial-ledger" name={t2.finance.ledgerTitle} numericColumns={[4]} className="w-full text-start text-xs">
@@ -346,8 +413,8 @@ export function FinanceSalesModule({
         </div>
       </div>
 
-      {/* MoMP Royalty */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: MoMP Royalty */}
+      <div className={activeSection === "royalties" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "royalties"}>
         <div className="table-header-icon"><Landmark className="h-3.5 w-3.5" style={{ color: "var(--amber)" }} /><span>{t2.finance.mompTitle}</span></div>
         <div className="table-wrap">
           <DataTable tableId="royalty-assessments" name={t2.finance.mompTitle} numericColumns={[1, 2, 4]} actionColumns={[5]} className="w-full text-start text-xs">
@@ -378,8 +445,8 @@ export function FinanceSalesModule({
         </div>
       </div>
 
-      {/* Contracts & Invoices */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Tab Panel: Contracts & Invoices */}
+      <div className={activeSection === "contracts" ? "grid grid-cols-1 lg:grid-cols-2 gap-5 anim-enter" : "hidden print-tab-panel grid grid-cols-1 lg:grid-cols-2 gap-5"} hidden={activeSection !== "contracts"}>
         <div className="surface p-5 space-y-3.5">
           <h3 className="section-heading">{t2.finance.contractsTitle}</h3>
           <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>

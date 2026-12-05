@@ -206,6 +206,8 @@ export function AdminEditModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      dir={lang === "en" ? "ltr" : "rtl"}
+      lang={lang}
       role="dialog"
       aria-modal="true"
       aria-label={`${t.editTitle}: ${spec.labels[lang]}`}
@@ -327,9 +329,17 @@ export function AdminEditModal({
                       step={field.step}
                       value={String(val ?? "")}
                       disabled={field.readOnly || saving}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, [field.name]: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        const rawVal = e.target.value;
+                        const nextVal =
+                          field.type === "number"
+                            ? rawVal
+                                .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                                .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                                .replace(/\u066B/g, ".")
+                            : rawVal;
+                        setForm((prev) => ({ ...prev, [field.name]: nextVal }));
+                      }}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                     />
                   )}
@@ -405,6 +415,8 @@ export function AdminDeleteModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      dir={lang === "en" ? "ltr" : "rtl"}
+      lang={lang}
       role="dialog"
       aria-modal="true"
       aria-label={`${t.deleteTitle}: ${spec.labels[lang]}`}
@@ -437,7 +449,7 @@ export function AdminDeleteModal({
               <div className="text-xs text-slate-600 mt-0.5 break-words">{subtitle}</div>
             )}
             <div className="text-[11px] font-mono text-slate-500 mt-1">
-              ID / Key: {recordKey}
+              ID / Key: <span dir="ltr" className="inline-block">{recordKey}</span>
             </div>
           </div>
 
@@ -513,6 +525,8 @@ export function AdminDataManagerModal({
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5"
+      dir={lang === "en" ? "ltr" : "rtl"}
+      lang={lang}
       role="dialog"
       aria-modal="true"
       aria-label={t.managerTitle}

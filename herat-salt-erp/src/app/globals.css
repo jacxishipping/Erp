@@ -108,13 +108,14 @@ body {
   transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out);
 }
 
-html[dir="rtl"] body {
+:is(html[dir="rtl"] body, [dir="rtl"]) {
   font-family: var(--font-vazirmatn), var(--font-inter), system-ui, sans-serif;
 }
 
 .mono {
   font-family: var(--font-jetbrains-mono), monospace;
   font-variant-numeric: tabular-nums;
+  unicode-bidi: plaintext;
 }
 
 .tnum { font-variant-numeric: tabular-nums; }
@@ -155,11 +156,11 @@ html[dir="rtl"] body {
     transition: transform 0.28s var(--ease-out);
   }
   .erp-sidebar.mobile-open { transform: translateX(0); }
-  html[dir="rtl"] .erp-sidebar {
+  :is(html[dir="rtl"], [dir="rtl"]) .erp-sidebar {
     transform: translateX(105%);
     box-shadow: -18px 0 40px rgba(0, 0, 0, 0.28);
   }
-  html[dir="rtl"] .erp-sidebar.mobile-open { transform: translateX(0); }
+  :is(html[dir="rtl"], [dir="rtl"]) .erp-sidebar.mobile-open { transform: translateX(0); }
   .mobile-nav-scrim {
     position: fixed; inset: 0; z-index: 35;
     border: 0;
@@ -349,6 +350,7 @@ html[dir="rtl"] body {
   color: var(--text-primary);
   border: 1px solid var(--border-hair);
   white-space: nowrap;
+  unicode-bidi: plaintext;
 }
 
 /* ── Role Tag (non-interactive header indicator) ── */
@@ -599,29 +601,72 @@ html[data-theme="light"] .btn-primary {
 .status-dot.sky::before { background: var(--sky); }
 
 /* ── Tabs underline ── */
+.section-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--border-hair);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-inline: 2px;
+}
+.section-tabs::-webkit-scrollbar {
+  display: none;
+}
 .tab-underline {
   position: relative;
-  padding: 8px 2px;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 2px;
+  font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
   color: var(--text-secondary);
   background: transparent;
   cursor: pointer;
   border: 0;
   transition: color 0.15s var(--ease-out);
 }
+.tab-underline:hover {
+  color: var(--text-primary);
+}
 .tab-underline::after {
   content: "";
   position: absolute;
-  left: 0; right: 0; bottom: -1px;
+  inset-inline: 0;
+  bottom: -1px;
   height: 2px;
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: center;
   transition: transform 0.2s var(--ease-out);
 }
-.tab-underline.active { color: var(--text-primary); }
+.tab-underline.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
 .tab-underline.active::after { transform: scaleX(1); }
+.tab-count {
+  font-family: var(--font-mono), monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border: 1px solid var(--border-hair);
+}
+.tab-underline.active .tab-count {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border-color: transparent;
+}
+@media print {
+  .print-tab-panel {
+    display: block !important;
+  }
+}
 
 /* ── Input fields ── */
 .field {
@@ -660,16 +705,28 @@ select.field {
   background-position: right 10px center;
   padding-inline-end: 28px;
 }
-html[dir="rtl"] select.field {
+:is(html[dir="rtl"], [dir="rtl"]) select.field {
   background-position: left 10px center;
 }
 
 .field-label {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--text-secondary);
   margin-bottom: 4px;
+  transition: color 0.15s var(--ease-out);
+}
+label:focus-within > .field-label {
+  color: var(--text-primary);
+}
+.field-req {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1;
 }
 
 /* ── Form feedback & AsyncForm ── */
@@ -678,6 +735,9 @@ html[dir="rtl"] select.field {
   margin: 0;
   padding: 0;
   min-width: 0;
+}
+.async-fields:disabled {
+  opacity: 0.72;
 }
 .form-feedback {
   margin-top: 10px;
@@ -762,7 +822,7 @@ html[dir="rtl"] select.field {
   transition: transform 0.25s var(--ease-spring);
 }
 .toggle.on::after { transform: translateX(16px); }
-html[dir="rtl"] .toggle.on::after { transform: translateX(-16px); }
+:is(html[dir="rtl"], [dir="rtl"]) .toggle.on::after { transform: translateX(-16px); }
 
 /* ── KPI values ── */
 .kpi-value {
@@ -808,12 +868,12 @@ html[dir="rtl"] .toggle.on::after { transform: translateX(-16px); }
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
 }
-html[dir="rtl"] .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) both; }
 @keyframes drawerInRtl {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
 }
 .drawer-panel { animation: drawerIn 0.25s var(--ease-out) both; }
+:is(html[dir="rtl"], [dir="rtl"]) .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) both; }
 
 /* ── Scrollbar styling ── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -834,7 +894,7 @@ html[dir="rtl"] .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) bot
   }
 }
 
-@media print { .no-print { display: none !important; } }
+.print-only { display: none; }
 
 /* ── DataTable ── */
 .dt-root { min-width: 0; max-width: 100%; color: var(--text-primary); }
@@ -882,7 +942,7 @@ html[dir="rtl"] .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) bot
   border-bottom: 1px solid var(--border-hair);
 }
 .dt-table tbody tr:last-child td { border-bottom: 0; }
-.dt-table th.text-end, .dt-table td.text-right, .dt-table td.text-end { text-align: end; }
+.dt-table th.text-end, .dt-table th.text-right, .dt-table td.text-right, .dt-table td.text-end, .table-base th.text-end, .table-base th.text-right, .table-base td.text-right, .table-base td.text-end { text-align: end; }
 .dt-table td.truncate { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .dt-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-elevated) 32%, transparent); }
 .dt-table tbody tr:hover { background: var(--bg-elevated); }
@@ -901,11 +961,15 @@ html[dir="rtl"] .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) bot
 .dt-page-buttons { flex-wrap: nowrap; }
 .dt-page-buttons > span { padding-inline: 6px; white-space: nowrap; }
 .dt-page-buttons .btn { padding-inline: 8px; min-width: 32px; }
-.dt-rtl-icon { transform: rotate(180deg); }
+.dt-rtl-icon, :is(html[dir="rtl"], [dir="rtl"]) .dt-page-buttons svg { transform: rotate(180deg); }
 .dt-compact .dt-table tbody td { padding-block: 6px !important; }
 .dt-error { margin: 0; padding: 10px 16px; color: var(--rose); border-inline-start: 3px solid var(--rose); background: var(--rose-subtle); }
 
 @media (max-width: 640px) {
+  .erp-topbar .role-tag { display: none; }
+  .erp-shell main { padding: 16px !important; }
+  .page-title { font-size: 18px; }
+  .kpi-value { font-size: 20px; }
   .dt-toolbar, .dt-footer { padding: 12px; }
   .dt-search { max-width: none; flex-basis: 100%; }
   .dt-root .field { font-size: 16px; }
@@ -914,8 +978,223 @@ html[dir="rtl"] .drawer-panel { animation: drawerInRtl 0.25s var(--ease-out) bot
   .dt-pagination label { flex-wrap: wrap; }
   .dt-table th, .dt-table td { white-space: nowrap; }
 }
+/* ── Physical & Thermal Printer Rules (A5 Thermal Waybills & A4 Reports) ── */
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@page a5-ticket {
+  size: A5 portrait;
+  margin: 7mm 8mm;
+}
+
 @media print {
-  .dt-toolbar, .dt-panel, .dt-selection, .dt-footer, .dt-select { display: none !important; }
-  .dt-scroll { max-height: none; overflow: visible; }
-  .dt-table thead th { position: static; }
+  /* 1. High-contrast ink-on-paper palette regardless of active dark/light theme */
+  :root,
+  html,
+  html[data-theme="dark"],
+  html[data-theme="light"],
+  body {
+    --bg-main: #ffffff !important;
+    --bg-sidebar: #ffffff !important;
+    --bg-card: #ffffff !important;
+    --bg-elevated: #f8fafc !important;
+    --bg-input: #ffffff !important;
+    --bg-terminal: #f8fafc !important;
+    --border-hair: #cbd5e1 !important;
+    --border-hover: #64748b !important;
+    --text-primary: #000000 !important;
+    --text-secondary: #1e293b !important;
+    --text-muted: #475569 !important;
+    --accent: #78350f !important;
+    --accent-subtle: #fef3c7 !important;
+    --green: #14532d !important;
+    --green-subtle: #dcfce7 !important;
+    --amber: #78350f !important;
+    --amber-subtle: #fef3c7 !important;
+    --rose: #881337 !important;
+    --rose-subtle: #ffe4e6 !important;
+    --sky: #0c4a6e !important;
+    --sky-subtle: #e0f2fe !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10.5pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 2. Remove non-essential UI chrome: sidebar, topbar navigation, alerts, toolbars, forms, action controls */
+  .no-print,
+  .erp-sidebar,
+  .mobile-nav-scrim,
+  .mobile-menu-button,
+  .erp-shell > div > header,
+  .nav-reorder-handle,
+  .alert-banner,
+  .dt-toolbar,
+  .dt-panel,
+  .dt-selection,
+  .dt-footer,
+  .dt-select,
+  .page-header .btn,
+  .page-header button,
+  form:not(.print-keep),
+  [role="status"] {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* 3. Expand ERP shell to full printable page width without sidebar column */
+  .erp-shell {
+    display: block !important;
+    grid-template-columns: 1fr !important;
+    min-height: auto !important;
+    width: 100% !important;
+  }
+
+  .erp-shell > div {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  .erp-shell main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* 4. Surface cards, KPI tiles, and progress bars formatted for crisp physical paper */
+  .surface {
+    background: #ffffff !important;
+    border: 1px solid #94a3b8 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .surface-lift:hover {
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  .code-tag,
+  .badge {
+    border: 1px solid #64748b !important;
+  }
+
+  .progress-bar {
+    border: 1px solid #64748b !important;
+    background: #f1f5f9 !important;
+  }
+
+  /* 5. A4 / A5 DataTable & Report Table Print Formatting */
+  .dt-scroll,
+  .table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .dt-table,
+  .table-base {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5pt !important;
+    color: #000000 !important;
+  }
+
+  .dt-table thead,
+  .table-base thead {
+    display: table-header-group;
+  }
+
+  .dt-table thead th,
+  .table-base thead th {
+    position: static !important;
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-top: 1px solid #475569 !important;
+    border-bottom: 1.5px solid #0f172a !important;
+    padding: 6px 8px !important;
+    font-weight: 700 !important;
+  }
+
+  .dt-table tbody tr,
+  .table-base tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background: #ffffff !important;
+  }
+
+  .dt-table tbody tr:nth-child(even) {
+    background: #f8fafc !important;
+  }
+
+  .dt-table tbody td,
+  .table-base tbody td {
+    border-bottom: 1px solid #cbd5e1 !important;
+    padding: 5px 8px !important;
+    color: #000000 !important;
+  }
+
+  .dt-sort svg {
+    display: none !important;
+  }
+
+  /* 6. A5 Thermal / Gate-Pass Waybill Ticket Print Mode */
+  .erp-shell:has(.print-waybill-overlay) .print-hide-when-waybill-open {
+    display: none !important;
+  }
+
+  .print-waybill-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    display: block !important;
+    padding: 0 !important;
+    z-index: auto !important;
+  }
+
+  .print-ticket-a5 {
+    page: a5-ticket;
+    width: 100% !important;
+    max-width: 132mm !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 5mm 6mm !important;
+    border: 1.5px solid #000000 !important;
+    border-radius: 6px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    overflow: visible !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-ticket-a5 .terminal {
+    background: #f8fafc !important;
+    border: 1px dashed #000000 !important;
+    color: #000000 !important;
+  }
+
+  /* 7. Site Logs & Inventory Reports (A4 / A5 Physical Printer optimization) */
+  .print-site-log,
+  .print-inventory-report,
+  .print-weighbridge-report {
+    width: 100% !important;
+    display: block !important;
+  }
+
+  .print-site-log > * + *,
+  .print-inventory-report > * + *,
+  .print-weighbridge-report > * + * {
+    margin-top: 12pt !important;
+  }
 }

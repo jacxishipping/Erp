@@ -2,11 +2,26 @@
 
 import { useEffect } from "react";
 
-const EXTENSION_PROTOCOL_RE = /(?:chrome|moz|safari-web)-extension:\/\//i;
+const EXTENSION_ERROR_RE =
+  /(?:chrome|moz|safari-web)-extension:\/\/|Failed to connect to MetaMask|nkbihfbeogaeaoehlefnkodbefgpgknn|inpage\.js/i;
 
-function isThirdPartyExtensionError(source: unknown): boolean {
-  if (typeof source !== "string" || !source) return false;
-  return EXTENSION_PROTOCOL_RE.test(source);
+function isThirdPartyExtensionError(val: unknown): boolean {
+  if (!val) return false;
+  if (typeof val === "string") return EXTENSION_ERROR_RE.test(val);
+  if (typeof val === "object") {
+    const rec = val as Record<string, unknown>;
+    const msg = typeof rec.message === "string" ? rec.message : "";
+    const stack = typeof rec.stack === "string" ? rec.stack : "";
+    const file = typeof rec.filename === "string" ? rec.filename : "";
+    if (
+      EXTENSION_ERROR_RE.test(msg) ||
+      EXTENSION_ERROR_RE.test(stack) ||
+      EXTENSION_ERROR_RE.test(file)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function SwRegistrar() {
@@ -20,24 +35,21 @@ export function SwRegistrar() {
     }
 
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason as { stack?: unknown; message?: unknown } | string | undefined;
-      const stack = typeof reason === "object" && reason !== null ? String(reason.stack ?? "") : "";
-      const msg =
-        typeof reason === "string"
-          ? reason
-          : typeof reason === "object" && reason !== null
-            ? String(reason.message ?? "")
-            : "";
-      if (isThirdPartyExtensionError(stack) || /Failed to connect to MetaMask/i.test(msg)) {
+      if (isThirdPartyExtensionError(event.reason)) {
         event.preventDefault();
+        event.stopPropagation();
         event.stopImmediatePropagation();
       }
     };
 
     const handleWindowError = (event: ErrorEvent) => {
-      const stack = event.error instanceof Error ? String(event.error.stack ?? "") : "";
-      if (isThirdPartyExtensionError(event.filename) || isThirdPartyExtensionError(stack)) {
+      if (
+        isThirdPartyExtensionError(event.filename) ||
+        isThirdPartyExtensionError(event.message) ||
+        isThirdPartyExtensionError(event.error)
+      ) {
         event.preventDefault();
+        event.stopPropagation();
         event.stopImmediatePropagation();
       }
     };

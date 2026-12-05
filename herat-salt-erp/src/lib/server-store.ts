@@ -1014,7 +1014,9 @@ export async function voidWeighbridgeTicketServer(
   reason: string,
   actor: StoreActor
 ): Promise<WeighbridgeTicket> {
-  const ticket = erpStore.weighbridgeTickets.find((t) => t.id === ticketId);
+  const ticket = erpStore.weighbridgeTickets.find(
+    (t) => t.id === ticketId || t.ticketNumber === ticketId || t.clientSyncId === ticketId
+  );
   if (!ticket) throw new Error("Ticket not found");
   if (ticket.status === "VOIDED") throw new Error("Ticket is already voided.");
 
@@ -1283,7 +1285,9 @@ export function updateRoyaltyStatusServer(
     ROLE_PERMISSIONS[actor.role].canManageFinance,
     "Only Mine Owner or Finance Officer can update MoMP royalty status."
   );
-  const item = erpStore.mompRoyalties.find((r) => r.id === royaltyId);
+  const item = erpStore.mompRoyalties.find(
+    (r) => r.id === royaltyId || r.periodLabel === royaltyId
+  );
   if (!item) throw new Error("Royalty assessment not found");
   if (item.status === "PAID") throw new Error("A paid royalty assessment cannot be changed.");
   if (item.status === "FILED" && status !== "PAID") {
@@ -1335,30 +1339,54 @@ export function addHseIncidentServer(
 
 export function logFleetMaintenanceServer(
   assetId: string,
-  action: "COMPLETE_SERVICE" | "LOG_BREAKDOWN",
+  action: "COMPLETE_SERVICE" | "LOG_BREAKDOWN" | "UPDATE",
   downtimeDeltaHrs: number,
   note: string,
-  actor: StoreActor
+  actor: StoreActor,
+  options?: { status?: string; addedHours?: number }
 ): FleetAsset {
   assertCan(
     actor,
     ROLE_PERMISSIONS[actor.role].canCreateExtractionLog,
     "Only Mine Owner or Site Ops Manager can update fleet maintenance."
   );
-  const asset = erpStore.fleetAssets.find((a) => a.id === assetId);
+  const asset = erpStore.fleetAssets.find((a) => a.id === assetId || a.assetCode === assetId);
   if (!asset) throw new Error("Fleet asset not found");
+
+  if (options?.addedHours && Number.isFinite(options.addedHours) && options.addedHours > 0) {
+    asset.engineHours = Number((asset.engineHours + options.addedHours).toFixed(1));
+  }
 
   if (action === "COMPLETE_SERVICE") {
     asset.status = "OPERATIONAL";
     asset.lastServiceDate = new Date().toISOString().slice(0, 10);
     asset.nextServiceHours = Math.round(asset.engineHours + 500);
     asset.lastNote = note || "Preventive 500-hr service completed.";
-  } else {
+  } else if (action === "LOG_BREAKDOWN") {
     asset.status = "MAINTENANCE";
     asset.downtimeHoursMonth = Number(
       (asset.downtimeHoursMonth + Math.max(0, downtimeDeltaHrs)).toFixed(1)
     );
     asset.lastNote = note || "Breakdown logged for workshop repair.";
+  } else {
+    const nextStatus = options?.status;
+    if (
+      nextStatus === "OPERATIONAL" ||
+      nextStatus === "SERVICE_DUE" ||
+      nextStatus === "MAINTENANCE"
+    ) {
+      if (nextStatus === "OPERATIONAL" && asset.status !== "OPERATIONAL") {
+        asset.lastServiceDate = new Date().toISOString().slice(0, 10);
+        asset.nextServiceHours = Math.max(asset.nextServiceHours, Math.round(asset.engineHours + 500));
+      }
+      asset.status = nextStatus;
+    }
+    if (downtimeDeltaHrs > 0) {
+      asset.downtimeHoursMonth = Number((asset.downtimeHoursMonth + downtimeDeltaHrs).toFixed(1));
+    }
+    if (note) {
+      asset.lastNote = note;
+    }
   }
 
   erpStore.auditLogs.unshift({
@@ -1366,7 +1394,7 @@ export function logFleetMaintenanceServer(
     tableName: "fleet_maintenance",
     recordRef: asset.assetCode,
     action: "STATUS_UPDATE",
-    summary: `${action} on ${asset.assetCode}: ${asset.lastNote}`,
+    summary: `${action} on ${asset.assetCode}: ${asset.lastNote || asset.status}`,
     actorName: actor.name,
     actorRole: actor.role,
     createdAt: new Date().toISOString(),
@@ -1489,7 +1517,9 @@ export function recordInvoicePaymentServer(
     ROLE_PERMISSIONS[actor.role].canManageFinance,
     "Only Mine Owner or Finance Officer can record invoice payments."
   );
-  const inv = erpStore.invoices.find((i) => i.id === invoiceId);
+  const inv = erpStore.invoices.find(
+    (i) => i.id === invoiceId || i.invoiceNumber === invoiceId
+  );
   if (!inv) throw new Error("Invoice not found");
   const payment = requirePositive(paymentAfn, "Payment");
   inv.paidAfn = Math.min(inv.totalAfn, inv.paidAfn + payment);

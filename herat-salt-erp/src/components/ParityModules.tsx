@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncForm, normalizeNumericInput, normalizePlateInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import type { AdminEntity } from "@/lib/admin-schema";
 import type { TranslationDict } from "@/lib/i18n";
@@ -103,22 +104,37 @@ export function LaborDesk({
         )}
       </div>
       {canPayroll ? (
-        <form onSubmit={async (event) => {
-          event.preventDefault(); setBusy(true);
-          try { await onRun("labor", { fullName, roleTitle, siteZone, dailyWageAfn: Number(dailyWageAfn), daysWorked: Number(daysWorked), tonBonusAfn: Number(tonBonusAfn), tazkiraNo }); setFullName(""); setTazkiraNo(""); } catch { /* shown by the shell */ } finally { setBusy(false); }
-        }}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Field label={t2.hrHse.laborName} value={fullName} onChange={setFullName} />
-            <Field label={t2.hrHse.laborRole} value={roleTitle} onChange={setRoleTitle} list="labor-roles" />
-            <datalist id="labor-roles">{Object.entries(t2.hrHse.laborRoleSuggestions).map(([value, label]) => <option key={value} value={value} label={label} />)}</datalist>
-            <Select label={t2.hrHse.zone} value={siteZone} options={zones.map((z) => z.code)} onChange={setSiteZone} />
-            <Field label={t2.hrHse.laborDailyWage} value={dailyWageAfn} onChange={setDailyWageAfn} type="number" />
-            <Field label={t2.hrHse.laborDays} value={daysWorked} onChange={setDaysWorked} type="number" />
-            <Field label={t2.hrHse.laborTonBonus} value={tonBonusAfn} onChange={setTonBonusAfn} type="number" />
-            <Field label={t2.hrHse.laborTazkira} value={tazkiraNo} onChange={setTazkiraNo} />
-            <button type="submit" className="btn btn-primary self-end" disabled={busy}>{t2.hrHse.addLaborer}</button>
-          </div>
-        </form>
+        <AsyncForm
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"
+          fieldsetClassName="async-fields contents"
+          savingLabel={t2.parity.common.saving}
+          onSubmit={async () => {
+            await onRun("labor", {
+              fullName: fullName.trim(),
+              roleTitle: roleTitle.trim(),
+              siteZone,
+              dailyWageAfn: Number(dailyWageAfn),
+              daysWorked: Number(daysWorked),
+              tonBonusAfn: Number(tonBonusAfn),
+              tazkiraNo: tazkiraNo.trim(),
+            });
+            setFullName("");
+            setDailyWageAfn("");
+            setDaysWorked("");
+            setTonBonusAfn("");
+            setTazkiraNo("");
+          }}
+        >
+          <Field label={t2.hrHse.laborName} value={fullName} onChange={setFullName} required />
+          <Field label={t2.hrHse.laborRole} value={roleTitle} onChange={setRoleTitle} list="labor-roles" required />
+          <datalist id="labor-roles">{Object.entries(t2.hrHse.laborRoleSuggestions).map(([value, label]) => <option key={value} value={value} label={label} />)}</datalist>
+          <Select label={t2.hrHse.zone} value={siteZone} options={zones.map((z) => z.code)} onChange={setSiteZone} />
+          <Field label={t2.hrHse.laborDailyWage} value={dailyWageAfn} onChange={setDailyWageAfn} type="number" min={0} required placeholder="500" />
+          <Field label={t2.hrHse.laborDays} value={daysWorked} onChange={setDaysWorked} type="number" min={0} step="0.5" required placeholder="26" />
+          <Field label={t2.hrHse.laborTonBonus} value={tonBonusAfn} onChange={setTonBonusAfn} type="number" min={0} placeholder="0" />
+          <Field label={t2.hrHse.laborTazkira} value={tazkiraNo} onChange={setTazkiraNo} />
+          <button type="submit" className="btn btn-primary self-end" disabled={busy}>{t2.hrHse.addLaborer}</button>
+        </AsyncForm>
       ) : <Locked message={t2.hrHse.payrollAccessRequired} />}
       <div className="surface overflow-hidden">
         <div className="table-wrap">
@@ -192,19 +208,24 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
   }
   return (
     <Page title={t2.parity.sales.title} subtitle={t2.parity.sales.subtitle}>
-      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("sale", { customerName, saltGrade, quantityMt: Number(quantityMt), unitPriceAfn: Number(unitPriceAfn), payment, hawalaRef, ticketNumber })}>
+      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("sale", { customerName, saltGrade, quantityMt: Number(quantityMt), unitPriceAfn: Number(unitPriceAfn), payment, hawalaRef: hawalaRef.trim(), ticketNumber });
+        setQuantityMt("");
+        setHawalaRef("");
+        setTicketNumber("");
+      }}>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.kantaTicket} value={ticketNumber} options={[{ value: "", label: t2.parity.sales.selectKantaTicket }, ...openTickets.map((tk) => tk.ticketNumber)]} onChange={chooseTicket} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.buyer} value={customerName} options={customers.map((item) => item.companyName)} onChange={(name) => { setCustomerName(name); priceFor(name, saltGrade); }} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={(grade) => { setSaltGrade(grade); priceFor(customerName, grade); }} />
-        <Field label={t2.parity.sales.tons} value={quantityMt} onChange={setQuantityMt} type="number" />
-        <Field label={t2.parity.sales.priceAfnPerMt} value={unitPriceAfn} onChange={setUnitPriceAfn} type="number" />
+        <Field label={t2.parity.sales.tons} value={quantityMt} onChange={setQuantityMt} type="number" min={0.1} required placeholder="25" />
+        <Field label={t2.parity.sales.priceAfnPerMt} value={unitPriceAfn} onChange={setUnitPriceAfn} type="number" min={0} required placeholder="2500" />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.payment} value={payment} options={[
           { value: "CASH", label: t.common.cash },
           { value: "CREDIT", label: t2.parity.paymentTypes.CREDIT },
           { value: "BANK_TRANSFER", label: t.common.bankTransfer },
           { value: "HAWALA", label: t.common.hawala },
         ]} onChange={setPayment} />
-        {payment === "HAWALA" ? <Field label={t2.parity.sales.hawalaReference} value={hawalaRef} onChange={setHawalaRef} /> : null}
+        {payment === "HAWALA" ? <Field label={t2.parity.sales.hawalaReference} value={hawalaRef} onChange={setHawalaRef} required /> : null}
         <div className="field flex flex-col justify-center self-end text-xs">
           <div className="mono font-semibold" style={{ color: "var(--accent)" }}>{t2.parity.sales.lineTotal} {money(total)}</div>
           {buyer ? <div className="mono text-[11px]" style={{ color: "var(--text-secondary)" }}>{t2.parity.sales.balanceDue} {money(buyer.outstandingAfn)}</div> : null}
@@ -230,6 +251,7 @@ function SalesPage({ t, t2, canFinance, customers, contracts, invoices, tickets 
 }
 
 function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: ParityProps) {
+  const [activeSection, setActiveSection] = useState<"contracts" | "new_buyer">("contracts");
   const [companyName, setCompanyName] = useState("");
   const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
@@ -242,39 +264,77 @@ function CustomersPage({ t, t2, canFinance, customers, contracts, onRun }: Parit
   const [validUntil, setValidUntil] = useState("");
   return (
     <Page title={t2.parity.customers.title} subtitle={t2.parity.customers.subtitle}>
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "contracts"}
+          onClick={() => setActiveSection("contracts")}
+          className={`tab-underline ${activeSection === "contracts" ? "active" : ""}`}
+        >
+          <span>{t2.parity.customers.openContract}</span>
+          <span className="tab-count">{contracts.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "new_buyer"}
+          onClick={() => setActiveSection("new_buyer")}
+          className={`tab-underline ${activeSection === "new_buyer" ? "active" : ""}`}
+        >
+          <span>{t2.parity.customers.addBuyer}</span>
+          <span className="tab-count">{customers.length}</span>
+        </button>
+      </div>
       {canFinance ? <>
-        <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("customer", { companyName, contactName, phone, address, customerType })}>
-          <Field label={t2.parity.customers.buyerName} value={companyName} onChange={setCompanyName} />
-          <Field label={t2.parity.customers.contactPerson} value={contactName} onChange={setContactName} />
-          <Field label={t2.parity.customers.phone} value={phone} onChange={setPhone} type="tel" />
-          <Field label={t2.parity.customers.heratAddress} value={address} onChange={setAddress} />
-          <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.customers.type} value={customerType} options={Object.entries(t2.finance.customerTypes).map(([value, label]) => ({ value, label }))} onChange={setCustomerType} />
-          <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.addBuyer}</button>
-        </Form>
-        <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil })}>
-          <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.buyer} value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
-          <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={setSaltGrade} />
-          <Field label={`${t2.parity.customers.contracted} ${t.common.mt}`} value={contractedMt} onChange={setContractedMt} type="number" />
-          <Field label={t2.parity.sales.priceAfnPerMt} value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" />
-          <Field label={t2.parity.customers.validUntil} value={validUntil} onChange={setValidUntil} type="date" />
-          <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
-        </Form>
+        <div className={activeSection === "new_buyer" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "new_buyer"}>
+          <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+            await onRun("customer", { companyName: companyName.trim(), contactName: contactName.trim(), phone: phone.trim(), address: address.trim(), customerType });
+            setCompanyName("");
+            setContactName("");
+            setPhone("");
+            setAddress("");
+          }}>
+            <Field label={t2.parity.customers.buyerName} value={companyName} onChange={setCompanyName} required />
+            <Field label={t2.parity.customers.contactPerson} value={contactName} onChange={setContactName} />
+            <Field label={t2.parity.customers.phone} value={phone} onChange={setPhone} type="tel" />
+            <Field label={t2.parity.customers.heratAddress} value={address} onChange={setAddress} />
+            <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.customers.type} value={customerType} options={Object.entries(t2.finance.customerTypes).map(([value, label]) => ({ value, label }))} onChange={setCustomerType} />
+            <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.addBuyer}</button>
+          </Form>
+        </div>
+        <div className={activeSection === "contracts" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "contracts"}>
+          <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+            await onRun("contract", { customerName: contractCustomer, saltGrade, contractedMt: Number(contractedMt), tierPriceAfnPerMt: Number(tierPriceAfnPerMt), validUntil });
+            setContractedMt("");
+            setTierPriceAfnPerMt("");
+          }}>
+            <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.buyer} value={contractCustomer} options={customers.map((item) => item.companyName)} onChange={setContractCustomer} />
+            <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.sales.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={setSaltGrade} />
+            <Field label={`${t2.parity.customers.contracted} ${t.common.mt}`} value={contractedMt} onChange={setContractedMt} type="number" min={1} required />
+            <Field label={t2.parity.sales.priceAfnPerMt} value={tierPriceAfnPerMt} onChange={setTierPriceAfnPerMt} type="number" min={1} required />
+            <Field label={t2.parity.customers.validUntil} value={validUntil} onChange={setValidUntil} type="date" />
+            <button type="submit" className="btn btn-primary self-end">{t2.parity.customers.openContract}</button>
+          </Form>
+        </div>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows
-        adminEntity="contracts"
-        rowKeys={contracts.map((row) => row.contractCode)}
-        emptyText={t2.parity.common.noRecordsYet}
-        numericColumns={[3, 4, 5]}
-        headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]}
-        rows={contracts.map((row) => [
-          <span key="c" className="mono font-medium">{row.contractCode}</span>,
-          row.customerName,
-          gradeLabel(row.saltGrade, t),
-          String(row.contractedMt),
-          String(row.deliveredMt),
-          money(row.tierPriceAfnPerMt),
-        ])}
-      />
+      <div className={activeSection === "contracts" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "contracts"}>
+        <Rows
+          adminEntity="contracts"
+          rowKeys={contracts.map((row) => row.contractCode)}
+          emptyText={t2.parity.common.noRecordsYet}
+          numericColumns={[3, 4, 5]}
+          headers={[t2.parity.customers.contract, t2.parity.sales.buyer, t2.parity.sales.grade, t2.parity.customers.contracted, t2.parity.customers.delivered, t2.parity.customers.price]}
+          rows={contracts.map((row) => [
+            <span key="c" className="mono font-medium">{row.contractCode}</span>,
+            row.customerName,
+            gradeLabel(row.saltGrade, t),
+            String(row.contractedMt),
+            String(row.deliveredMt),
+            money(row.tierPriceAfnPerMt),
+          ])}
+        />
+      </div>
     </Page>
   );
 }
@@ -293,13 +353,18 @@ function QcPage({ t, t2, canProcess, qcLabTests, onRun }: ParityProps) {
   });
   return (
     <Page title={t2.parity.qc.title} subtitle={t2.parity.qc.subtitle}>
-      {canProcess ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("qc", { batchCode, saltGrade, naClPurityPct: Number(naClPurityPct), moisturePct: Number(moisturePct), iodinePpm: Number(iodinePpm), insolublePct: Number(insolublePct) })}>
-        <Field label={t2.parity.qc.batch} value={batchCode} onChange={setBatchCode} />
+      {canProcess ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("qc", { batchCode: batchCode.trim(), saltGrade, naClPurityPct: Number(naClPurityPct), moisturePct: Number(moisturePct), iodinePpm: Number(iodinePpm), insolublePct: Number(insolublePct) });
+        setBatchCode("");
+        setNaCl("");
+        setMoisture("");
+      }}>
+        <Field label={t2.parity.qc.batch} value={batchCode} onChange={setBatchCode} required placeholder="B-2026-01" />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.qc.grade} value={saltGrade} options={GRADES.map((value) => ({ value, label: t.grades[value] }))} onChange={setSaltGrade} />
-        <Field label={t2.parity.qc.nacl} value={naClPurityPct} onChange={setNaCl} type="number" />
-        <Field label={t2.parity.qc.moisture} value={moisturePct} onChange={setMoisture} type="number" />
-        <Field label={t2.parity.qc.iodine} value={iodinePpm} onChange={setIodine} type="number" />
-        <Field label={t2.parity.qc.insoluble} value={insolublePct} onChange={setInsoluble} type="number" />
+        <Field label={t2.parity.qc.nacl} value={naClPurityPct} onChange={setNaCl} type="number" min={0} max={100} required placeholder="98.5" />
+        <Field label={t2.parity.qc.moisture} value={moisturePct} onChange={setMoisture} type="number" min={0} max={100} required placeholder="0.4" />
+        <Field label={t2.parity.qc.iodine} value={iodinePpm} onChange={setIodine} type="number" min={0} />
+        <Field label={t2.parity.qc.insoluble} value={insolublePct} onChange={setInsoluble} type="number" min={0} max={100} />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.qc.logTest}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
@@ -332,13 +397,19 @@ function StoresPage({ t2, canInventory, consumables, onRun }: ParityProps) {
   const [busy, setBusy] = useState(false);
   return (
     <Page title={t2.parity.stores.title} subtitle={t2.parity.stores.subtitle}>
-      {canInventory ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("consumable", { itemName, category, unit, stockQty: Number(stockQty), reorderLevel: Number(reorderLevel), unitCostAfn: Number(unitCostAfn) })}>
-        <Field label={t2.parity.stores.item} value={itemName} onChange={setItemName} />
+      {canInventory ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("consumable", { itemName: itemName.trim(), category, unit, stockQty: Number(stockQty), reorderLevel: Number(reorderLevel), unitCostAfn: Number(unitCostAfn) });
+        setItemName("");
+        setStockQty("0");
+        setReorderLevel("0");
+        setUnitCostAfn("0");
+      }}>
+        <Field label={t2.parity.stores.item} value={itemName} onChange={setItemName} required />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.stores.category} value={category} options={Object.entries(t2.parity.consumableCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.stores.unit} value={unit} options={Object.entries(t2.parity.storeUnits).map(([value, label]) => ({ value, label }))} onChange={setUnit} />
-        <Field label={t2.parity.stores.onHand} value={stockQty} onChange={setStockQty} type="number" />
-        <Field label={t2.parity.stores.reorderAt} value={reorderLevel} onChange={setReorderLevel} type="number" />
-        <Field label={t2.parity.stores.unitCostAfn} value={unitCostAfn} onChange={setUnitCostAfn} type="number" />
+        <Field label={t2.parity.stores.onHand} value={stockQty} onChange={setStockQty} type="number" min={0} required />
+        <Field label={t2.parity.stores.reorderAt} value={reorderLevel} onChange={setReorderLevel} type="number" min={0} />
+        <Field label={t2.parity.stores.unitCostAfn} value={unitCostAfn} onChange={setUnitCostAfn} type="number" min={0} />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.stores.addItem}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
@@ -374,14 +445,20 @@ function ExportsPage({ t2, canExport, customers, tickets = [], exportShipments, 
   const statusColors: Record<string, string> = { "AT_MINE": "amber", "IN_TRANSIT": "amber", "BORDER_CLEARED": "green", "DELIVERED": "green" };
   return (
     <Page title={t2.parity.exports.title} subtitle={t2.parity.exports.subtitle}>
-      {canExport ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("export", { buyerName, customsDeclNo, truckPlate, borderPost, tonnageMt: Number(tonnageMt), freightAfn: Number(freightAfn) })}>
+      {canExport ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("export", { buyerName, customsDeclNo: customsDeclNo.trim(), truckPlate: truckPlate.trim(), borderPost, tonnageMt: Number(tonnageMt), freightAfn: Number(freightAfn) });
+        setCustoms("");
+        setPlate("");
+        setTons("");
+        setFreight("0");
+      }}>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.exports.buyer} value={buyerName} options={customers.map((item) => item.companyName)} onChange={setBuyerName} />
-        <Field label={t2.parity.exports.customsDeclaration} value={customsDeclNo} onChange={setCustoms} />
-        <Field label={t2.parity.exports.truckPlate} value={truckPlate} onChange={setPlate} list="export-plates" />
+        <Field label={t2.parity.exports.customsDeclaration} value={customsDeclNo} onChange={setCustoms} required />
+        <Field label={t2.parity.exports.truckPlate} value={truckPlate} onChange={(v) => setPlate(normalizePlateInput(v))} list="export-plates" required />
         <datalist id="export-plates">{[...new Set(tickets.map((tk) => tk.truckPlate).filter(Boolean))].slice(0, 40).map((p) => <option key={p} value={p} />)}</datalist>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.exports.border} value={borderPost} options={Object.entries(t2.parity.borderPosts).map(([value, label]) => ({ value, label }))} onChange={setBorder} />
-        <Field label={t2.parity.exports.tons} value={tonnageMt} onChange={setTons} type="number" />
-        <Field label={t2.parity.exports.freightAfn} value={freightAfn} onChange={setFreight} type="number" />
+        <Field label={t2.parity.exports.tons} value={tonnageMt} onChange={setTons} type="number" min={0.1} required />
+        <Field label={t2.parity.exports.freightAfn} value={freightAfn} onChange={setFreight} type="number" min={0} />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.exports.createShipment}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
@@ -406,6 +483,7 @@ function ExportsPage({ t2, canExport, customers, tickets = [], exportShipments, 
 }
 
 function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityProps) {
+  const [activeSection, setActiveSection] = useState<"gl" | "journals">("gl");
   const codes = glAccounts.map((row) => row.code);
   const [debitAccountCode, setDebit] = useState(codes[0] || "5000");
   const [creditAccountCode, setCredit] = useState(codes.find((c) => c !== debitAccountCode) || "1000");
@@ -425,41 +503,71 @@ function AccountingPage({ t2, canFinance, glAccounts, journals, onRun }: ParityP
         <Stat label={t2.parity.accounting.revenue} value={money(revenue)} accent />
         <Stat label={t2.parity.accounting.expenses} value={money(expense)} />
       </div>
-      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("journal", { debitAccountCode, creditAccountCode, amountAfn: Number(amountAfn), memo })}>
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "gl"}
+          onClick={() => setActiveSection("gl")}
+          className={`tab-underline ${activeSection === "gl" ? "active" : ""}`}
+        >
+          <span>{t2.parity.accounting.account}</span>
+          <span className="tab-count">{glAccounts.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "journals"}
+          onClick={() => setActiveSection("journals")}
+          className={`tab-underline ${activeSection === "journals" ? "active" : ""}`}
+        >
+          <span>{t2.parity.accounting.journal}</span>
+          <span className="tab-count">{journals.length}</span>
+        </button>
+      </div>
+      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("journal", { debitAccountCode, creditAccountCode, amountAfn: Number(amountAfn), memo: memo.trim() });
+        setAmount("");
+        setMemo("");
+      }}>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.accounting.debit} value={debitAccountCode} options={accountOptions(glAccounts)} onChange={setDebit} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.accounting.credit} value={creditAccountCode} options={accountOptions(glAccounts)} onChange={setCredit} />
-        <Field label={t2.parity.accounting.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
-        <Field label={t2.parity.accounting.memo} value={memo} onChange={setMemo} />
+        <Field label={t2.parity.accounting.amountAfn} value={amountAfn} onChange={setAmount} type="number" min={1} required />
+        <Field label={t2.parity.accounting.memo} value={memo} onChange={setMemo} required />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.accounting.postJournal}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
-      <Rows
-        adminEntity="glAccounts"
-        rowKeys={glAccounts.map((row) => row.code)}
-        emptyText={t2.parity.common.noRecordsYet}
-        numericColumns={[3, 4]}
-        headers={[t2.parity.accounting.account, t2.parity.accounting.name, t2.parity.accounting.type, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn]}
-        rows={glAccounts.map((row) => [
-          <span key="acc" className="mono font-medium">{row.code}</span>,
-          row.name,
-          t2.parity.accountTypes[row.accountType] || row.accountType,
-          money(row.debitAfn),
-          money(row.creditAfn),
-        ])}
-      />
-      <Rows
-        adminEntity="journals"
-        rowKeys={journals.slice(0, 40).map((row) => row.entryNumber)}
-        emptyText={t2.parity.common.noRecordsYet}
-        numericColumns={[3]}
-        headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]}
-        rows={journals.slice(0, 40).map((row) => [
-          <span key="j" className="mono font-medium">{row.entryNumber}</span>,
-          <span key="d" className="mono">{row.debitAccountCode}</span>,
-          <span key="c" className="mono">{row.creditAccountCode}</span>,
-          money(row.amountAfn),
-          row.memo,
-        ])}
-      />
+      <div className={activeSection === "gl" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "gl"}>
+        <Rows
+          adminEntity="glAccounts"
+          rowKeys={glAccounts.map((row) => row.code)}
+          emptyText={t2.parity.common.noRecordsYet}
+          numericColumns={[3, 4]}
+          headers={[t2.parity.accounting.account, t2.parity.accounting.name, t2.parity.accounting.type, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn]}
+          rows={glAccounts.map((row) => [
+            <span key="acc" className="mono font-medium">{row.code}</span>,
+            row.name,
+            t2.parity.accountTypes[row.accountType] || row.accountType,
+            money(row.debitAfn),
+            money(row.creditAfn),
+          ])}
+        />
+      </div>
+      <div className={activeSection === "journals" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "journals"}>
+        <Rows
+          adminEntity="journals"
+          rowKeys={journals.slice(0, 40).map((row) => row.entryNumber)}
+          emptyText={t2.parity.common.noRecordsYet}
+          numericColumns={[3]}
+          headers={[t2.parity.accounting.journal, t2.parity.accounting.debitColumn, t2.parity.accounting.creditColumn, t2.parity.accounting.amount, t2.parity.accounting.memoColumn]}
+          rows={journals.slice(0, 40).map((row) => [
+            <span key="j" className="mono font-medium">{row.entryNumber}</span>,
+            <span key="d" className="mono">{row.debitAccountCode}</span>,
+            <span key="c" className="mono">{row.creditAccountCode}</span>,
+            money(row.amountAfn),
+            row.memo,
+          ])}
+        />
+      </div>
     </Page>
   );
 }
@@ -475,12 +583,18 @@ function ExpensesPage({ t2, canFinance, glAccounts, mineExpenses, onRun }: Parit
   const [receiptRef, setReceipt] = useState("");
   return (
     <Page title={t2.parity.expenses.title} subtitle={t2.parity.expenses.subtitle}>
-      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("expense", { category, description, payee, amountAfn: Number(amountAfn), paymentAccountCode, receiptRef })}>
+      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("expense", { category, description: description.trim(), payee: payee.trim(), amountAfn: Number(amountAfn), paymentAccountCode, receiptRef: receiptRef.trim() });
+        setDescription("");
+        setPayee("");
+        setAmount("");
+        setReceipt("");
+      }}>
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.expenses.category} value={category} options={EXPENSE_CATEGORIES.map((value) => ({ value, label: t2.reports.expenseCategories[value] || value }))} onChange={setCategory} />
-        <Field label={t2.parity.expenses.description} value={description} onChange={setDescription} />
-        <Field label={t2.parity.expenses.payee} value={payee} onChange={setPayee} list="expense-payees" />
+        <Field label={t2.parity.expenses.description} value={description} onChange={setDescription} required />
+        <Field label={t2.parity.expenses.payee} value={payee} onChange={setPayee} list="expense-payees" required />
         <datalist id="expense-payees">{payees.map((n) => <option key={n} value={n} />)}</datalist>
-        <Field label={t2.parity.expenses.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
+        <Field label={t2.parity.expenses.amountAfn} value={amountAfn} onChange={setAmount} type="number" min={1} required />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.expenses.paidFrom} value={paymentAccountCode} options={payAccounts.length ? payAccounts : ["1000", "1010", "1020"]} onChange={setAccount} />
         <Field label={t2.parity.expenses.receipt} value={receiptRef} onChange={setReceipt} />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.expenses.recordExpense}</button>
@@ -504,6 +618,7 @@ function ExpensesPage({ t2, canFinance, glAccounts, mineExpenses, onRun }: Parit
 }
 
 function SuppliersPage({ t2, canFinance, supplierBills, onRun }: ParityProps) {
+  const [activeSection, setActiveSection] = useState<"bills" | "pay">("bills");
   const [supplierName, setSupplier] = useState("");
   const [category, setCategory] = useState("SPARE_PARTS");
   const [amountAfn, setAmount] = useState("");
@@ -512,19 +627,53 @@ function SuppliersPage({ t2, canFinance, supplierBills, onRun }: ParityProps) {
   const [billNumber, setBill] = useState(supplierBills.find((r) => r.status === "UNPAID")?.billNumber || "");
   return (
     <Page title={t2.parity.suppliers.title} subtitle={t2.parity.suppliers.subtitle}>
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "bills"}
+          onClick={() => setActiveSection("bills")}
+          className={`tab-underline ${activeSection === "bills" ? "active" : ""}`}
+        >
+          <span>{t2.parity.suppliers.addBill}</span>
+          <span className="tab-count">{supplierBills.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "pay"}
+          onClick={() => setActiveSection("pay")}
+          className={`tab-underline ${activeSection === "pay" ? "active" : ""}`}
+        >
+          <span>{t2.parity.suppliers.payByHawala}</span>
+          <span className="tab-count">{supplierBills.filter((r) => r.status === "UNPAID").length}</span>
+        </button>
+      </div>
       {canFinance ? <>
-        <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("bill", { supplierName, category, amountAfn: Number(amountAfn), dueDate })}>
-          <Field label={t2.parity.suppliers.supplier} value={supplierName} onChange={setSupplier} />
-          <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.category} value={category} options={Object.entries(t2.parity.consumableCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
-          <Field label={t2.parity.suppliers.amountAfn} value={amountAfn} onChange={setAmount} type="number" />
-          <Field label={t2.parity.suppliers.dueDate} value={dueDate} onChange={setDue} type="date" />
-          <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.addBill}</button>
-        </Form>
-        <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("pay-bill", { billNumber, paymentRef })}>
-          <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.unpaidBill} value={billNumber} options={supplierBills.filter((r) => r.status === "UNPAID").map((r) => r.billNumber)} onChange={setBill} />
-          <Field label={t2.parity.suppliers.hawalaReference} value={paymentRef} onChange={setRef} />
-          <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.payByHawala}</button>
-        </Form>
+        <div className={activeSection === "bills" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "bills"}>
+          <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+            await onRun("bill", { supplierName: supplierName.trim(), category, amountAfn: Number(amountAfn), dueDate });
+            setSupplier("");
+            setAmount("");
+            setDue("");
+          }}>
+            <Field label={t2.parity.suppliers.supplier} value={supplierName} onChange={setSupplier} required />
+            <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.category} value={category} options={Object.entries(t2.parity.consumableCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
+            <Field label={t2.parity.suppliers.amountAfn} value={amountAfn} onChange={setAmount} type="number" min={1} required />
+            <Field label={t2.parity.suppliers.dueDate} value={dueDate} onChange={setDue} type="date" />
+            <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.addBill}</button>
+          </Form>
+        </div>
+        <div className={activeSection === "pay" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "pay"}>
+          <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+            await onRun("pay-bill", { billNumber, paymentRef: paymentRef.trim() });
+            setRef("");
+          }}>
+            <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.suppliers.unpaidBill} value={billNumber} options={supplierBills.filter((r) => r.status === "UNPAID").map((r) => r.billNumber)} onChange={setBill} />
+            <Field label={t2.parity.suppliers.hawalaReference} value={paymentRef} onChange={setRef} required />
+            <button type="submit" className="btn btn-primary self-end">{t2.parity.suppliers.payByHawala}</button>
+          </Form>
+        </div>
       </> : <Locked message={t2.parity.common.roleCannotChange} />}
       <Rows
         adminEntity="supplierBills"
@@ -557,12 +706,17 @@ function ObligationsPage({ t2, canFinance, glAccounts, governmentObligations, on
   const statusColors: Record<string, string> = { "PENDING": "amber", "IN_PROGRESS": "amber", "COMPLETED": "green" };
   return (
     <Page title={t2.parity.obligations.title} subtitle={t2.parity.obligations.subtitle}>
-      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={() => onRun("gov", { title, obligationType, category, ministryOrAgency, budgetOrDueAfn: Number(budgetOrDueAfn), dueDate })}>
-        <Field label={t2.parity.obligations.titleField} value={title} onChange={setTitle} />
+      {canFinance ? <Form savingText={t2.parity.common.saving} onSubmit={async () => {
+        await onRun("gov", { title: title.trim(), obligationType, category, ministryOrAgency: ministryOrAgency.trim(), budgetOrDueAfn: Number(budgetOrDueAfn), dueDate });
+        setTitle("");
+        setBudget("");
+        setDue("");
+      }}>
+        <Field label={t2.parity.obligations.titleField} value={title} onChange={setTitle} required />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.obligations.type} value={obligationType} options={Object.entries(t2.parity.obligationTypes).map(([value, label]) => ({ value, label }))} onChange={setType} />
         <Select emptyLabel={t2.parity.common.noneYet} label={t2.parity.obligations.category} value={category} options={Object.entries(t2.parity.obligationCategories).map(([value, label]) => ({ value, label }))} onChange={setCategory} />
-        <Field label={t2.parity.obligations.ministry} value={ministryOrAgency} onChange={setMinistry} />
-        <Field label={t2.parity.obligations.budgetAfn} value={budgetOrDueAfn} onChange={setBudget} type="number" />
+        <Field label={t2.parity.obligations.ministry} value={ministryOrAgency} onChange={setMinistry} required />
+        <Field label={t2.parity.obligations.budgetAfn} value={budgetOrDueAfn} onChange={setBudget} type="number" min={0} required />
         <Field label={t2.parity.obligations.dueDate} value={dueDate} onChange={setDue} type="date" />
         <button type="submit" className="btn btn-primary self-end">{t2.parity.obligations.addObligation}</button>
       </Form> : <Locked message={t2.parity.common.roleCannotChange} />}
@@ -582,9 +736,9 @@ function ObligationsPage({ t2, canFinance, glAccounts, governmentObligations, on
           <span key="a" className="inline-flex gap-1.5">
             {canFinance && row.status !== "COMPLETED" ? (
               <span className="inline-flex gap-1.5 items-center">
-                <input className="field text-xs w-24 mono py-1" value={amountAfn} placeholder={t2.parity.obligations.amountPlaceholder} onChange={(event) => setAmount(event.target.value)} />
+                <input className="field text-xs w-24 mono py-1" inputMode="decimal" data-numeric="true" value={amountAfn} placeholder={t2.parity.obligations.amountPlaceholder} onChange={(event) => setAmount(normalizeNumericInput(event.target.value))} />
                 <select className="field text-xs py-1" value={paymentAccountCode} onChange={(event) => setAccount(event.target.value)}>{(payAccounts.length ? payAccounts : ["1000"]).map((code) => <option key={code}>{code}</option>)}</select>
-                <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.obligations.recordSpend}</button>
+                <button type="button" className="btn py-1 px-2 text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await onRun("gov-pay", { obligationCode: row.obligationCode, amountAfn: Number(amountAfn), paymentAccountCode }); setAmount(""); } catch { /* shown by the shell */ } finally { setBusy(false); } }}>{t2.parity.obligations.recordSpend}</button>
               </span>
             ) : null}
           </span>,
@@ -609,20 +763,61 @@ function Page({ title, subtitle, children }: { title: string; subtitle: string; 
 }
 
 function Form({ children, onSubmit, savingText }: { children: React.ReactNode; onSubmit: () => Promise<void>; savingText: string }) {
-  const [busy, setBusy] = useState(false);
   return (
-    <form className="surface p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" aria-busy={busy} onSubmit={async (event) => { event.preventDefault(); setBusy(true); try { await onSubmit(); } catch { /* shown by shell */ } finally { setBusy(false); } }}>
-      <fieldset disabled={busy} className="contents">{children}</fieldset>
-      {busy ? <span className="text-[11px] self-end" style={{ color: "var(--text-muted)" }}>{savingText}</span> : null}
-    </form>
+    <AsyncForm
+      className="surface p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+      fieldsetClassName="async-fields contents"
+      savingLabel={savingText}
+      onSubmit={onSubmit}
+    >
+      {children}
+    </AsyncForm>
   );
 }
 
-function Field({ label, value, onChange, type = "text", list }: { label: string; value: string; onChange: (value: string) => void; type?: string; list?: string }) {
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  list,
+  required,
+  min,
+  max,
+  step,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  list?: string;
+  required?: boolean;
+  min?: number;
+  max?: number;
+  step?: string;
+  placeholder?: string;
+}) {
+  const isNumeric = type === "number" || type === "tel";
   return (
     <label className="block space-y-1">
-      <span className="field-label">{label}</span>
-      <input className={`field w-full text-xs ${type === "number" ? "mono" : ""}`} type={type} value={value} list={list} step={type === "number" ? "any" : undefined} onChange={(event) => onChange(event.target.value)} />
+      <span className="field-label">
+        <span>{label}</span>
+        {required ? <span className="field-req" aria-hidden="true">*</span> : null}
+      </span>
+      <input
+        className={`field w-full text-xs ${isNumeric ? "mono" : ""}`}
+        type={type}
+        inputMode={type === "number" ? "decimal" : type === "tel" ? "tel" : undefined}
+        value={value}
+        list={list}
+        required={required}
+        min={min}
+        max={max}
+        step={step ?? (type === "number" ? "any" : undefined)}
+        placeholder={placeholder}
+        onChange={(event) => onChange(isNumeric ? normalizeNumericInput(event.target.value) : event.target.value)}
+      />
     </label>
   );
 }

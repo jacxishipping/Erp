@@ -146,6 +146,15 @@ class ErpRepository(context: Context) {
                 val zoneUpserts = mutableListOf<PendingSyncEntity>()
                 val zoneDeletes = mutableListOf<PendingSyncEntity>()
                 val adminMutations = mutableListOf<PendingSyncEntity>()
+                val fxUpdates = mutableListOf<PendingSyncEntity>()
+                val companySettings = mutableListOf<PendingSyncEntity>()
+                val voidTickets = mutableListOf<PendingSyncEntity>()
+                val fleetUpdates = mutableListOf<PendingSyncEntity>()
+                val processingBatches = mutableListOf<PendingSyncEntity>()
+                val inventoryTransfers = mutableListOf<PendingSyncEntity>()
+                val financeEntries = mutableListOf<PendingSyncEntity>()
+                val royaltyUpdates = mutableListOf<PendingSyncEntity>()
+                val invoicePayments = mutableListOf<PendingSyncEntity>()
 
                 for (item in pending) {
                     when (item.recordType) {
@@ -165,6 +174,15 @@ class ErpRepository(context: Context) {
                         "ZONE_UPSERT" -> zoneUpserts.add(item)
                         "ZONE_DELETE" -> zoneDeletes.add(item)
                         "ADMIN_RECORD_MUTATION" -> adminMutations.add(item)
+                        "FX_UPDATE" -> fxUpdates.add(item)
+                        "COMPANY_SETTINGS" -> companySettings.add(item)
+                        "VOID_TICKET" -> voidTickets.add(item)
+                        "FLEET_UPDATE" -> fleetUpdates.add(item)
+                        "PROCESSING_BATCH" -> processingBatches.add(item)
+                        "INVENTORY_TRANSFER" -> inventoryTransfers.add(item)
+                        "FINANCE_ENTRY" -> financeEntries.add(item)
+                        "ROYALTY_STATUS" -> royaltyUpdates.add(item)
+                        "INVOICE_PAYMENT" -> invoicePayments.add(item)
                     }
                 }
 
@@ -178,6 +196,98 @@ class ErpRepository(context: Context) {
                             dao.markSynced(doneIds)
                             syncedTotal += doneIds.size
                         }
+                    }
+                }
+
+                for (item in fxUpdates) {
+                    val req = runCatching {
+                        gson.fromJson(item.payloadJson, FxUpdateRequest::class.java)
+                    }.getOrNull() ?: continue
+                    val resp = api.updateFxRate(req)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in companySettings) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.saveCompanySettings(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in voidTickets) {
+                    val req = runCatching {
+                        gson.fromJson(item.payloadJson, VoidTicketSyncPayload::class.java)
+                    }.getOrNull() ?: continue
+                    val resp = api.voidTicket(req.ticketId, VoidTicketRequest(req.action, req.reason))
+                    if (resp.isSuccessful || resp.code() == 404) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in fleetUpdates) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.updateFleetAsset(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in processingBatches) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.createProcessingBatch(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in inventoryTransfers) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.createInventoryTransfer(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in financeEntries) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.postFinanceEntry(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in royaltyUpdates) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.updateRoyaltyStatus(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
+                    }
+                }
+
+                for (item in invoicePayments) {
+                    @Suppress("UNCHECKED_CAST")
+                    val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    val resp = api.recordInvoicePayment(map)
+                    if (resp.isSuccessful) {
+                        dao.deletePending(item.clientSyncId)
+                        syncedTotal += 1
                     }
                 }
 

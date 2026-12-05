@@ -274,6 +274,11 @@ private fun TicketCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MineCodeTag(ticket.ticketNumber)
+                Text(
+                    ticket.truckPlate,
+                    style = MonoDataStyle.copy(fontWeight = FontWeight.Medium),
+                    color = c.textPrimary,
+                )
                 if (ticket.syncState == SyncState.PENDING_SYNC) {
                     MineStatusBadge("Offline", StatusTone.WARNING)
                 }
@@ -281,45 +286,41 @@ private fun TicketCard(
             MineStatusBadge(Localization.statusLabel(ticket.status.name, state.lang), tone)
         }
 
-        Spacer(Modifier.height(10.dp))
-        Text(
-            ticket.counterpartyName,
-            style = MaterialTheme.typography.titleSmall,
-            color = c.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "${ticket.truckPlate} · ${ticket.driverName} · ${Localization.saltGradeLabel(ticket.saltGrade, state.lang)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = c.borderHair)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Column {
-                Text("Net weight", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "${Localization.formatMt(ticket.netWeightMt)} (${Localization.formatKg(ticket.netWeightKg)})",
+                    ticket.counterpartyName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${ticket.driverName} · ${Localization.saltGradeLabel(ticket.saltGrade, state.lang)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    Localization.formatMt(ticket.netWeightMt),
                     style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = c.textPrimary,
                 )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(Localization.destinationLabel(ticket.destinationType, state.lang), style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     Localization.formatMoney(ticket.totalValueAfn, state.currency, ticket.lockedUsdToAfn),
-                    style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                    style = MonoMetaStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = c.accent,
                 )
             }

@@ -100,30 +100,40 @@ fun ExtractionScreen(
                         items(state.erp.zones, key = { it.id }) { zone ->
                             val ratio = (zone.todayExtractedMt / zone.dailyTargetMt.coerceAtLeast(1.0)).toFloat()
                             val pct = (ratio * 100).toInt()
-                            MineCard {
+                            MineCard(contentPadding = PaddingValues(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f),
                                     ) {
                                         MineCodeTag(zone.code)
-                                        if (!zone.isActive) {
-                                            MineStatusBadge(s.inactiveLabel, StatusTone.NEUTRAL)
-                                        }
+                                        Text(
+                                            zone.localizedName(state.lang),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = c.textPrimary,
+                                        )
                                     }
-                                    MineStatusBadge(zone.region, StatusTone.SKY)
+                                    if (!zone.isActive) {
+                                        MineStatusBadge(s.inactiveLabel, StatusTone.NEUTRAL)
+                                    } else {
+                                        Text(
+                                            "$pct%",
+                                            style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (ratio >= 0.85f) c.positive else c.accent,
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Text(zone.localizedName(state.lang), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                                Text("${zone.zoneType} · ${zone.gpsCoords}", style = MonoMetaStyle, color = c.textMuted)
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text("${zone.region} · ${zone.zoneType} · ${zone.gpsCoords}", style = MonoMetaStyle, color = c.textMuted)
+                                Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Today: ${Localization.formatMt(zone.todayExtractedMt)} ($pct%)", style = MonoDataStyle, color = c.textPrimary)
-                                    Text("Target: ${Localization.formatMt(zone.dailyTargetMt)}", style = MonoMetaStyle, color = c.textSecondary)
+                                    Text("${Localization.formatMt(zone.todayExtractedMt)} extracted", style = MonoDataStyle, color = c.textPrimary)
+                                    Text("Target ${Localization.formatMt(zone.dailyTargetMt)}", style = MonoMetaStyle, color = c.textSecondary)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 MineProgressBar(progress = ratio, color = if (ratio >= 0.85f) c.positive else c.accent)
@@ -134,7 +144,7 @@ fun ExtractionScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "Est. reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
+                                        "Reserves: ${Localization.formatMt(zone.estimatedReservesMt)}",
                                         style = MonoMetaStyle,
                                         color = c.textMuted,
                                     )
@@ -142,24 +152,24 @@ fun ExtractionScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             IconButton(
                                                 onClick = { editingZone = zone },
-                                                modifier = Modifier.size(34.dp),
+                                                modifier = Modifier.size(32.dp),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Edit,
                                                     contentDescription = "${s.editAction} ${zone.code}",
                                                     tint = c.accent,
-                                                    modifier = Modifier.size(18.dp),
+                                                    modifier = Modifier.size(17.dp),
                                                 )
                                             }
                                             IconButton(
                                                 onClick = { deletingZone = zone },
-                                                modifier = Modifier.size(34.dp),
+                                                modifier = Modifier.size(32.dp),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.DeleteOutline,
                                                     contentDescription = "${s.deleteAction} ${zone.code}",
                                                     tint = c.negative,
-                                                    modifier = Modifier.size(18.dp),
+                                                    modifier = Modifier.size(17.dp),
                                                 )
                                             }
                                         }
@@ -188,25 +198,30 @@ fun ExtractionScreen(
                                         MineCodeTag(log.zoneCode)
                                         Text(log.shiftCode.replace('_', ' '), style = MonoMetaStyle, color = c.textSecondary)
                                     }
-                                    MineStatusBadge(
-                                        if (log.syncState == SyncState.SYNCED) "Synced" else "Offline",
-                                        if (log.syncState == SyncState.SYNCED) StatusTone.POSITIVE else StatusTone.WARNING,
-                                    )
+                                    if (log.syncState != SyncState.SYNCED) {
+                                        MineStatusBadge("Offline", StatusTone.WARNING)
+                                    } else {
+                                        Text(
+                                            Localization.formatMt(log.rawTonnageMt),
+                                            style = MonoDataStyle.copy(fontWeight = FontWeight.SemiBold),
+                                            color = c.accent,
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "${Localization.formatMt(log.rawTonnageMt)} · ${log.method.name.replace('_', ' ')}",
+                                    "${log.crewLeadName} · ${log.equipmentCode}",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = c.textPrimary,
                                 )
-                                Spacer(Modifier.height(3.dp))
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "${log.crewLeadName} · ${log.equipmentCode} · Fuel ${log.fuelUsedL.toInt()}L · Moisture ${log.moisturePct}%",
+                                    "${log.method.name.replace('_', ' ')} · Fuel ${log.fuelUsedL.toInt()}L · Moisture ${log.moisturePct}%",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.textSecondary,
                                 )
                                 if (!log.notes.isNullOrBlank()) {
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(4.dp))
                                     Text(log.notes, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                                 }
                             }

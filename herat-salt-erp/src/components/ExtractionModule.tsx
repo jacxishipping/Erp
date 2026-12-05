@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { ZoneFormModal } from "@/components/ZoneFormModal";
-import { ChevronDown, ChevronUp, Fuel, Mountain, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Fuel, Mountain, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import {
   ExtractionLog,
   ExtractionMethod,
@@ -85,42 +86,37 @@ export function ExtractionModule({
   const [engineHoursDelta, setEngineHoursDelta] = useState("8");
   const [moisturePct, setMoisturePct] = useState("2.5");
   const [notes, setNotes] = useState("");
+  const [activeSection, setActiveSection] = useState<"zones" | "logs" | "fleet">("zones");
 
   const recentLeads = [...new Set(extractionLogs.map((l) => l.crewLeadName.trim()).filter(Boolean))].slice(0, 12);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     setErrorMsg(null);
     const selectedZone = zones.find((z) => z.id === zoneId) || zones[0];
     if (!selectedZone) {
-      setErrorMsg(t.extraction.zoneRequired);
-      return;
+      throw new Error(t.extraction.zoneRequired);
     }
-    try {
-      await onCreateExtraction({
-        clientSyncId: crypto.randomUUID(),
-        zoneId: selectedZone.id,
-        zoneCode: selectedZone.code,
-        shiftCode,
-        logDate,
-        method,
-        rawTonnageMt: Number(rawTonnageMt),
-        crewLeadName: crewLeadName.trim(),
-        equipmentCode: (equipmentCode || "EXC-CAT336-02").split(" ")[0],
-        fuelUsedL: Number(fuelUsedL) || 0,
-        engineHoursDelta: Number(engineHoursDelta) || 0,
-        moisturePct: Number(moisturePct) || 0,
-        notes: notes.trim() || undefined,
-        offlineCreatedAt: new Date().toISOString(),
-      });
-      setShowForm(false);
-      setShowOptional(false);
-      setRawTonnageMt("");
-      setCrewLeadName("");
-      setNotes("");
-    } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : t.extraction.saveFailed);
-    }
+    await onCreateExtraction({
+      clientSyncId: crypto.randomUUID(),
+      zoneId: selectedZone.id,
+      zoneCode: selectedZone.code,
+      shiftCode,
+      logDate,
+      method,
+      rawTonnageMt: Number(rawTonnageMt),
+      crewLeadName: crewLeadName.trim(),
+      equipmentCode: (equipmentCode || "EXC-CAT336-02").split(" ")[0],
+      fuelUsedL: Number(fuelUsedL) || 0,
+      engineHoursDelta: Number(engineHoursDelta) || 0,
+      moisturePct: Number(moisturePct) || 0,
+      notes: notes.trim() || undefined,
+      offlineCreatedAt: new Date().toISOString(),
+    });
+    setShowForm(false);
+    setShowOptional(false);
+    setRawTonnageMt("");
+    setCrewLeadName("");
+    setNotes("");
   }
 
   async function handleFleetMaintenance(
@@ -139,17 +135,28 @@ export function ExtractionModule({
   }
 
   return (
-    <div className="space-y-6 anim-enter">
+    <div className="space-y-6 anim-enter print-site-log">
       <div className="page-header">
         <div>
           <h2 className="page-title">{t.extraction.title}</h2>
           <p className="page-subtitle">{t.extraction.subtitle}</p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 no-print">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn text-xs"
+          >
+            <Printer className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            {lang === "fa" ? "چاپ گزارش ساحه" : lang === "ps" ? "د ساحې راپور چاپ" : "Print Site Logs"}
+          </button>
           {canManageZones && (
             <button
               type="button"
-              onClick={() => setZoneModal({ mode: "add", zone: null })}
+              onClick={() => {
+                setActiveSection("zones");
+                setZoneModal({ mode: "add", zone: null });
+              }}
               className="btn text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -159,7 +166,10 @@ export function ExtractionModule({
           {perms.canCreateExtractionLog && (
             <button
               type="button"
-              onClick={() => setShowForm((v) => !v)}
+              onClick={() => {
+                setActiveSection("logs");
+                setShowForm((v) => !v);
+              }}
               className="btn btn-primary shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -167,6 +177,42 @@ export function ExtractionModule({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "zones"}
+          onClick={() => setActiveSection("zones")}
+          className={`tab-underline ${activeSection === "zones" ? "active" : ""}`}
+        >
+          <span>{t.extraction.zone}</span>
+          <span className="tab-count">{zones.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "logs"}
+          onClick={() => setActiveSection("logs")}
+          className={`tab-underline ${activeSection === "logs" ? "active" : ""}`}
+        >
+          <span>{t.nav.extraction}</span>
+          <span className="tab-count">{extractionLogs.length}</span>
+        </button>
+        {fleetAssets.length > 0 && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === "fleet"}
+            onClick={() => setActiveSection("fleet")}
+            className={`tab-underline ${activeSection === "fleet" ? "active" : ""}`}
+          >
+            <span>{t.extraction.fleetMaintenanceTitle}</span>
+            <span className="tab-count">{fleetAssets.length}</span>
+          </button>
+        )}
       </div>
 
       {errorMsg ? (
@@ -177,7 +223,7 @@ export function ExtractionModule({
 
       {/* Simplified Quick Extraction Form */}
       {showForm && perms.canCreateExtractionLog && (
-        <form onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 sm:p-6 space-y-5 anim-enter" fieldsetClassName="async-fields space-y-5">
           {/* 1. Pick Quarry Zone visually */}
           <div className="space-y-2">
             <span className="field-label">{ux.wizard.pickZone}</span>
@@ -212,7 +258,10 @@ export function ExtractionModule({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label className="block space-y-1">
-                <span className="field-label">{t.extraction.rawTonnage}</span>
+                <span className="field-label">
+                  <span>{t.extraction.rawTonnage}</span>
+                  <span className="field-req" aria-hidden="true">*</span>
+                </span>
                 <input
                   type="number"
                   step="0.1"
@@ -220,7 +269,7 @@ export function ExtractionModule({
                   min={0.5}
                   placeholder="45"
                   value={rawTonnageMt}
-                  onChange={(e) => setRawTonnageMt(e.target.value)}
+                  onChange={(e) => setRawTonnageMt(normalizeNumericInput(e.target.value))}
                   className="field w-full mono text-base font-semibold"
                 />
               </label>
@@ -240,7 +289,10 @@ export function ExtractionModule({
             </div>
 
             <label className="block space-y-1">
-              <span className="field-label">{t.extraction.crewLead}</span>
+              <span className="field-label">
+                <span>{t.extraction.crewLead}</span>
+                <span className="field-req" aria-hidden="true">*</span>
+              </span>
               <input
                 required
                 value={crewLeadName}
@@ -307,13 +359,13 @@ export function ExtractionModule({
                 </label>
                 <label className="block space-y-1">
                   <span className="field-label">{t.extraction.fuelLiters}</span>
-                  <input type="number" min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(e.target.value)} className="field w-full mono" />
+                  <input type="number" min={0} value={fuelUsedL} onChange={(e) => setFuelUsedL(normalizeNumericInput(e.target.value))} className="field w-full mono" />
                 </label>
                 <label className="block space-y-1">
                   <span className="field-label">{t.extraction.engineHours} / {t.extraction.moisturePct}</span>
                   <div className="grid grid-cols-2 gap-2">
-                    <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(e.target.value)} className="field w-full mono" />
-                    <input type="number" step="0.1" min={0} value={moisturePct} onChange={(e) => setMoisturePct(e.target.value)} className="field w-full mono" />
+                    <input type="number" step="0.5" min={0} value={engineHoursDelta} onChange={(e) => setEngineHoursDelta(normalizeNumericInput(e.target.value))} className="field w-full mono" />
+                    <input type="number" step="0.1" min={0} value={moisturePct} onChange={(e) => setMoisturePct(normalizeNumericInput(e.target.value))} className="field w-full mono" />
                   </div>
                 </label>
                 <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
@@ -339,11 +391,11 @@ export function ExtractionModule({
               {t.extraction.submitLog}
             </button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
-      {/* Zone Quota Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Tab Panel: Zone Quota Cards */}
+      <div className={activeSection === "zones" ? "grid grid-cols-1 md:grid-cols-3 gap-4 anim-enter" : "hidden print-tab-panel grid grid-cols-1 md:grid-cols-3 gap-4"} hidden={activeSection !== "zones"}>
         {zones.map((z) => {
           const pct = z.dailyTargetMt > 0 ? Math.min(100, Math.round((z.todayExtractedMt / z.dailyTargetMt) * 100)) : 0;
           const name = lang === "fa" ? z.nameFa : lang === "ps" ? z.namePs : z.nameEn;
@@ -432,8 +484,8 @@ export function ExtractionModule({
         />
       )}
 
-      {/* Extraction Table */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: Extraction Table */}
+      <div className={activeSection === "logs" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "logs"}>
         <div className="table-wrap">
           <DataTable tableId="extraction-logs" name={t.nav.extraction} numericColumns={[5, 6]} className="w-full text-start text-xs">
             <thead>
@@ -490,9 +542,9 @@ export function ExtractionModule({
         </div>
       </div>
 
-      {/* Fleet Preventive Maintenance & Breakdown Downtime */}
+      {/* Tab Panel: Fleet Preventive Maintenance & Breakdown Downtime */}
       {fleetAssets.length > 0 && (
-        <div className="surface overflow-hidden">
+        <div className={activeSection === "fleet" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "fleet"}>
           <div className="table-header-icon justify-between">
             <span>{t.extraction.fleetMaintenanceTitle}</span>
             <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>{t.extraction.serviceIntervals}</span>

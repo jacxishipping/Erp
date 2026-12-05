@@ -73,6 +73,7 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
   const [error, setError] = useState<string | null>(null);
   const ui = useMemo(() => applyTranslationOverrides(UI_TEXT[lang], translationCatalog[lang]), [lang, translationCatalog]);
   const [showAddZone, setShowAddZone] = useState(false);
+  const [activeSection, setActiveSection] = useState<"general" | "zones" | "warehouses" | "buyers" | "operators" | "translations">("general");
   const [newOperator, setNewOperator] = useState<OperatorAccount & { password: string }>({
     email: "",
     fullName: "",
@@ -160,266 +161,352 @@ export function SettingsModule({ t, t2, role, lang, onLanguageChange, loadSettin
       {message ? <div role="status" className="alert-banner alert-banner-success text-xs font-medium" style={{ color: "var(--green)" }}>{message}</div> : null}
       {error ? <p role="alert" className="form-feedback form-error">{error}</p> : null}
       {busy && <div role="status" className="alert-banner text-xs" style={{ color: "var(--text-secondary)" }}>{ui.saving}</div>}
-      <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
-      {admin?.isAdmin && (
-        <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1 max-w-xl">
-            <h3 className="section-heading flex items-center gap-2">
-              <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-              {lang === "fa"
-                ? "مدیریت کامل داده‌های مدیر"
-                : lang === "ps"
-                  ? "د مدیر بشپړ ډېټا کنټرول"
-                  : "Admin Master Data Control"}
-            </h3>
-            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              {lang === "fa"
-                ? "ویرایش و حذف مستقیم تمام ریکاردهای ERP (ساحات، کانته، استخراج، مالی، انبار، مصارف، پرسونل، کاربران و گزارش تفتیش)."
-                : lang === "ps"
-                  ? "د ټولو ERP ریکارډونو مستقیم سمون او حذف (ساحې، کانټه، استخراج، مالي، انبار، لګښتونه، کارکوونکي، کاروونکي او تفتیش)."
-                  : "Edit or delete any record across all 27 ERP collections including zones, tickets, extraction logs, inventory, finance, payroll, users, and audit logs."}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => admin.openManager("zones")}
-            className="btn btn-primary text-xs shrink-0"
-          >
-            <Database className="h-3.5 w-3.5" />
-            {lang === "fa"
-              ? "باز کردن مدیریت داده‌ها"
-              : lang === "ps"
-                ? "د ډېټا مدیر خلاص کړئ"
-                : "Open Admin Data Manager"}
-          </button>
-        </section>
-      )}
-      {(onDownloadBackup || onRestoreBackup || onExportExcel) && (
-        <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1 max-w-xl">
-            <h3 className="section-heading flex items-center gap-2">
-              <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-              {ux.forms.backupTitle}
-            </h3>
-            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              {ux.forms.backupDesc}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onExportExcel && (
-              <button type="button" onClick={onExportExcel} className="btn text-xs">
-                <FileSpreadsheet className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
-                {ux.forms.backupExcelBtn}
-              </button>
-            )}
-            {onRestoreBackup && (
-              <label className="btn text-xs cursor-pointer">
-                <Upload className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-                {lang === "fa"
-                  ? "بازیابی نسخه پشتیبان JSON"
-                  : lang === "ps"
-                    ? "د JSON بیک اپ بیرته راوستل"
-                    : "Restore JSON Backup"}
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  className="sr-only"
-                  disabled={busy}
-                  onChange={async (event) => {
-                    const inputEl = event.currentTarget;
-                    const file = inputEl.files?.[0];
-                    inputEl.value = "";
-                    if (!file) return;
-                    setBusy(true);
-                    setError(null);
-                    setMessage(null);
-                    try {
-                      const rawText = await file.text();
-                      const parsed = JSON.parse(rawText) as Record<string, unknown>;
-                      await onRestoreBackup(parsed);
-                      const data = await loadSettings();
-                      setSnapshot(data);
-                      setCompany(data.appSettings);
-                      setUsdToAfn(data.usdToAfn);
-                      setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
-                      setMessage(
-                        lang === "fa"
-                          ? "نسخه پشتیبان با موفقیت بازیابی شد."
-                          : lang === "ps"
-                            ? "بیک اپ په بریالیتوب سره بیرته راوستل شو."
-                            : "Database backup restored successfully."
-                      );
-                    } catch (err) {
-                      setError(
-                        err instanceof Error
-                          ? err.message
-                          : lang === "fa"
-                            ? "بازیابی فایل پشتیبان ناموفق بود."
-                            : lang === "ps"
-                              ? "د بیک اپ فایل بیرته راوستل ناکام شول."
-                              : "Failed to restore backup file."
-                      );
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                />
-              </label>
-            )}
-            {onDownloadBackup && (
-              <button
-                type="button"
-                onClick={() => {
-                  onDownloadBackup();
-                  setMessage(ux.forms.backupSuccess);
-                }}
-                className="btn btn-primary text-xs"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {ux.forms.backupJsonBtn}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-      <TranslationsEditor
-        labels={labels}
-        catalog={translationCatalog}
-        onSave={(catalog) => commit({ section: "translations", catalog }, t2.settings.translationsSaved)}
-      />
-      <fieldset disabled={busy} className="async-fields space-y-6">
-      <section className="surface p-5 space-y-4">
-        <h3 className="section-heading">
-          {labels.companyRates}
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          <Field label={labels.companyName} value={company.companyName} onChange={(value) => setCompany({ ...company, companyName: value })} />
-          <Field label={labels.mompLicense} value={company.mompLicenseNo} onChange={(value) => setCompany({ ...company, mompLicenseNo: value })} />
-          <Field label={labels.taxId} value={company.taxIdTin} onChange={(value) => setCompany({ ...company, taxIdTin: value })} />
-          <Field label={labels.scaleDevice} value={company.scaleDeviceId} onChange={(value) => setCompany({ ...company, scaleDeviceId: value })} />
-          <Field label={labels.royaltyRate} value={String(company.mompRoyaltyRateAfnPerMt)} onChange={(value) => setCompany({ ...company, mompRoyaltyRateAfnPerMt: Number(value) })} />
-          <Field label={labels.targetMargin} value={String(company.defaultMarginPct)} onChange={(value) => setCompany({ ...company, defaultMarginPct: Number(value) })} />
-          <Field label={labels.usdToAfn} value={String(usdToAfn)} onChange={(value) => setUsdToAfn(Number(value))} />
-        </div>
+
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
         <button
-          className="btn btn-primary"
-          onClick={() => commit({ section: "company", ...company, usdToAfn }, labels.companySaved)}
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "general"}
+          onClick={() => setActiveSection("general")}
+          className={`tab-underline ${activeSection === "general" ? "active" : ""}`}
         >
-          {labels.saveCompanyRates}
+          <span>{labels.companyRates}</span>
         </button>
-      </section>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "zones"}
+          onClick={() => setActiveSection("zones")}
+          className={`tab-underline ${activeSection === "zones" ? "active" : ""}`}
+        >
+          <span>{labels.quarryZones}</span>
+          <span className="tab-count">{snapshot.zones.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "warehouses"}
+          onClick={() => setActiveSection("warehouses")}
+          className={`tab-underline ${activeSection === "warehouses" ? "active" : ""}`}
+        >
+          <span>{labels.warehouses}</span>
+          <span className="tab-count">{snapshot.warehouses.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "buyers"}
+          onClick={() => setActiveSection("buyers")}
+          className={`tab-underline ${activeSection === "buyers" ? "active" : ""}`}
+        >
+          <span>{labels.buyers}</span>
+          <span className="tab-count">{snapshot.customers.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "operators"}
+          onClick={() => setActiveSection("operators")}
+          className={`tab-underline ${activeSection === "operators" ? "active" : ""}`}
+        >
+          <span>{labels.operators}</span>
+          <span className="tab-count">{snapshot.operators.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "translations"}
+          onClick={() => setActiveSection("translations")}
+          className={`tab-underline ${activeSection === "translations" ? "active" : ""}`}
+        >
+          <span>{labels.translationsTitle}</span>
+        </button>
+      </div>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="section-heading">
-            {labels.quarryZones}
-          </h3>
-          <button type="button" className="btn btn-primary text-xs py-1.5 px-3" onClick={() => setShowAddZone(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            {lang === "fa" ? "افزودن ساحه" : lang === "ps" ? "نوې ساحه" : "Add Zone"}
-          </button>
-        </div>
-        {snapshot.zones.map((zone) => (
-          <ZoneEditor
-            key={zone.code + JSON.stringify(zone)}
-            labels={labels}
-            lang={lang}
-            zone={zone}
-            onSave={(next) => commit({ section: "zone", ...next }, formatTranslationTemplate(labels.zoneSaved, { code: next.code }))}
-            onDelete={(code) =>
-              commit(
-                { section: "delete_zone", code },
-                lang === "fa" ? `ساحه ${code} حذف شد.` : lang === "ps" ? `ساحه ${code} حذف شوه.` : `Deleted quarry zone ${code}.`
-              )
-            }
-          />
-        ))}
-        {snapshot.zones.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noZones}</p> : null}
-      </section>
-      {showAddZone && (
-        <ZoneFormModal
-          lang={lang}
-          zone={null}
-          onSave={async (next) => {
-            const ok = await commit(
-              { section: "zone", ...next },
-              formatTranslationTemplate(labels.zoneSaved, { code: String(next.code || "") })
-            );
-            if (!ok) throw new Error(labels.saveFailed);
-          }}
-          onClose={() => setShowAddZone(false)}
+      {/* Tab Panel: General, Backup & Admin Data */}
+      <div className={activeSection === "general" ? "space-y-6 anim-enter" : "hidden print-tab-panel space-y-6"} hidden={activeSection !== "general"}>
+        <LanguagePreference labels={labels} lang={lang} onLanguageChange={onLanguageChange} />
+        {admin?.isAdmin && (
+          <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <h3 className="section-heading flex items-center gap-2">
+                <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                {lang === "fa"
+                  ? "مدیریت کامل داده‌های مدیر"
+                  : lang === "ps"
+                    ? "د مدیر بشپړ ډېټا کنټرول"
+                    : "Admin Master Data Control"}
+              </h3>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                {lang === "fa"
+                  ? "ویرایش و حذف مستقیم تمام ریکاردهای ERP (ساحات، کانته، استخراج، مالی، انبار، مصارف، پرسونل، کاربران و گزارش تفتیش)."
+                  : lang === "ps"
+                    ? "د ټولو ERP ریکارډونو مستقیم سمون او حذف (ساحې، کانټه، استخراج، مالي، انبار، لګښتونه، کارکوونکي، کاروونکي او تفتیش)."
+                    : "Edit or delete any record across all 27 ERP collections including zones, tickets, extraction logs, inventory, finance, payroll, users, and audit logs."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => admin.openManager("zones")}
+              className="btn btn-primary text-xs shrink-0"
+            >
+              <Database className="h-3.5 w-3.5" />
+              {lang === "fa"
+                ? "باز کردن مدیریت داده‌ها"
+                : lang === "ps"
+                  ? "د ډېټا مدیر خلاص کړئ"
+                  : "Open Admin Data Manager"}
+            </button>
+          </section>
+        )}
+        {(onDownloadBackup || onRestoreBackup || onExportExcel) && (
+          <section className="surface p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <h3 className="section-heading flex items-center gap-2">
+                <Database className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                {ux.forms.backupTitle}
+              </h3>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                {ux.forms.backupDesc}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onExportExcel && (
+                <button type="button" onClick={onExportExcel} className="btn text-xs">
+                  <FileSpreadsheet className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
+                  {ux.forms.backupExcelBtn}
+                </button>
+              )}
+              {onRestoreBackup && (
+                <label className="btn text-xs cursor-pointer">
+                  <Upload className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                  {lang === "fa"
+                    ? "بازیابی نسخه پشتیبان JSON"
+                    : lang === "ps"
+                      ? "د JSON بیک اپ بیرته راوستل"
+                      : "Restore JSON Backup"}
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={async (event) => {
+                      const inputEl = event.currentTarget;
+                      const file = inputEl.files?.[0];
+                      inputEl.value = "";
+                      if (!file) return;
+                      setBusy(true);
+                      setError(null);
+                      setMessage(null);
+                      try {
+                        const rawText = await file.text();
+                        const parsed = JSON.parse(rawText) as Record<string, unknown>;
+                        await onRestoreBackup(parsed);
+                        const data = await loadSettings();
+                        setSnapshot(data);
+                        setCompany(data.appSettings);
+                        setUsdToAfn(data.usdToAfn);
+                        setTranslationCatalog(data.translationCatalog || { en: {}, fa: {}, ps: {} });
+                        setMessage(
+                          lang === "fa"
+                            ? "نسخه پشتیبان با موفقیت بازیابی شد."
+                            : lang === "ps"
+                              ? "بیک اپ په بریالیتوب سره بیرته راوستل شو."
+                              : "Database backup restored successfully."
+                        );
+                      } catch (err) {
+                        setError(
+                          err instanceof Error
+                            ? err.message
+                            : lang === "fa"
+                              ? "بازیابی فایل پشتیبان ناموفق بود."
+                              : lang === "ps"
+                                ? "د بیک اپ فایل بیرته راوستل ناکام شول."
+                                : "Failed to restore backup file."
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+              )}
+              {onDownloadBackup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDownloadBackup();
+                    setMessage(ux.forms.backupSuccess);
+                  }}
+                  className="btn btn-primary text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {ux.forms.backupJsonBtn}
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Tab Panel: Translations Catalog */}
+      <div className={activeSection === "translations" ? "space-y-6 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "translations"}>
+        <TranslationsEditor
+          labels={labels}
+          catalog={translationCatalog}
+          onSave={(catalog) => commit({ section: "translations", catalog }, t2.settings.translationsSaved)}
         />
-      )}
+      </div>
 
-      <section className="space-y-3">
-        <h3 className="section-heading">
-          {labels.warehouses}
-        </h3>
-        {snapshot.warehouses.map((warehouse) => (
-          <WarehouseEditor
-            key={warehouse.code + JSON.stringify(warehouse)}
-            labels={labels}
-            lang={lang}
-            warehouse={warehouse}
-            onSave={(next) => commit({ section: "warehouse", ...next }, formatTranslationTemplate(labels.warehouseSaved, { code: next.code }))}
-            onDelete={admin?.isAdmin ? () => admin.openDelete("warehouses", warehouse as unknown as Record<string, unknown>) : undefined}
-          />
-        ))}
-        {snapshot.warehouses.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noWarehouses}</p> : null}
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="section-heading">
-          {labels.buyers}
-        </h3>
-        {snapshot.customers.map((customer) => (
-          <CustomerEditor
-            key={customer.code + JSON.stringify(customer)}
-            labels={labels}
-            lang={lang}
-            customerTypes={t2.finance.customerTypes}
-            customer={customer}
-            onSave={(next) => commit({ section: "customer", ...next }, formatTranslationTemplate(labels.buyerSaved, { name: next.companyName }))}
-            onDelete={admin?.isAdmin ? () => admin.openDelete("customers", customer as unknown as Record<string, unknown>) : undefined}
-          />
-        ))}
-        {snapshot.customers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noBuyers}</p> : null}
-      </section>
-
-      <section className="surface p-5 space-y-4">
-        <h3 className="section-heading">
-          {labels.operators}
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <Field label={labels.newOperatorName} value={newOperator.fullName} onChange={(value) => setNewOperator({ ...newOperator, fullName: value })} />
-          <Field label={labels.email} value={newOperator.email} onChange={(value) => setNewOperator({ ...newOperator, email: value })} />
-          <Select label={labels.role} value={newOperator.role} options={ROLES.map((value) => ({ value, label: t.roles[value] }))} onChange={(value) => setNewOperator({ ...newOperator, role: value as UserRole })} />
-          <Field label={labels.password} value={newOperator.password} onChange={(value) => setNewOperator({ ...newOperator, password: value })} />
+      <fieldset disabled={busy} className="async-fields space-y-6">
+        <section
+          className={activeSection === "general" ? "surface p-5 space-y-4 anim-enter" : "hidden print-tab-panel surface p-5 space-y-4"}
+          hidden={activeSection !== "general"}
+        >
+          <h3 className="section-heading">
+            {labels.companyRates}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <Field label={labels.companyName} value={company.companyName} onChange={(value) => setCompany({ ...company, companyName: value })} />
+            <Field label={labels.mompLicense} value={company.mompLicenseNo} onChange={(value) => setCompany({ ...company, mompLicenseNo: value })} />
+            <Field label={labels.taxId} value={company.taxIdTin} onChange={(value) => setCompany({ ...company, taxIdTin: value })} />
+            <Field label={labels.scaleDevice} value={company.scaleDeviceId} onChange={(value) => setCompany({ ...company, scaleDeviceId: value })} />
+            <Field label={labels.royaltyRate} value={String(company.mompRoyaltyRateAfnPerMt)} onChange={(value) => setCompany({ ...company, mompRoyaltyRateAfnPerMt: Number(value) })} />
+            <Field label={labels.targetMargin} value={String(company.defaultMarginPct)} onChange={(value) => setCompany({ ...company, defaultMarginPct: Number(value) })} />
+            <Field label={labels.usdToAfn} value={String(usdToAfn)} onChange={(value) => setUsdToAfn(Number(value))} />
+          </div>
           <button
-            className="btn btn-primary self-end"
-            onClick={async () => {
-              const saved = await commit({ section: "operator", ...newOperator }, labels.operatorSaved);
-              if (saved) {
-                setNewOperator({ email: "", fullName: "", role: "WEIGHBRIDGE_CLERK", isActive: true, phone: "", password: "" });
-              }
-            }}
+            className="btn btn-primary"
+            onClick={() => commit({ section: "company", ...company, usdToAfn }, labels.companySaved)}
           >
-            {labels.addOperator}
+            {labels.saveCompanyRates}
           </button>
-        </div>
-        {snapshot.operators.map((operator) => (
-          <OperatorEditor
-            key={operator.email + JSON.stringify(operator)}
-            labels={labels}
+        </section>
+
+        <section
+          className={activeSection === "zones" ? "space-y-3 anim-enter" : "hidden print-tab-panel space-y-3"}
+          hidden={activeSection !== "zones"}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="section-heading">
+              {labels.quarryZones}
+            </h3>
+            <button type="button" className="btn btn-primary text-xs py-1.5 px-3" onClick={() => setShowAddZone(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              {lang === "fa" ? "افزودن ساحه" : lang === "ps" ? "نوې ساحه" : "Add Zone"}
+            </button>
+          </div>
+          {snapshot.zones.map((zone) => (
+            <ZoneEditor
+              key={zone.code + JSON.stringify(zone)}
+              labels={labels}
+              lang={lang}
+              zone={zone}
+              onSave={(next) => commit({ section: "zone", ...next }, formatTranslationTemplate(labels.zoneSaved, { code: next.code }))}
+              onDelete={(code) =>
+                commit(
+                  { section: "delete_zone", code },
+                  lang === "fa" ? `ساحه ${code} حذف شد.` : lang === "ps" ? `ساحه ${code} حذف شوه.` : `Deleted quarry zone ${code}.`
+                )
+              }
+            />
+          ))}
+          {snapshot.zones.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noZones}</p> : null}
+        </section>
+        {showAddZone && (
+          <ZoneFormModal
             lang={lang}
-            roles={t.roles}
-            operator={operator}
-            onSave={(next) => commit({ section: "operator", ...next }, labels.operatorSaved)}
-            onDelete={admin?.isAdmin ? () => admin.openDelete("operators", operator as unknown as Record<string, unknown>) : undefined}
+            zone={null}
+            onSave={async (next) => {
+              const ok = await commit(
+                { section: "zone", ...next },
+                formatTranslationTemplate(labels.zoneSaved, { code: String(next.code || "") })
+              );
+              if (!ok) throw new Error(labels.saveFailed);
+            }}
+            onClose={() => setShowAddZone(false)}
           />
-        ))}
-        {snapshot.operators.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noOperators}</p> : null}
-      </section>
+        )}
+
+        <section
+          className={activeSection === "warehouses" ? "space-y-3 anim-enter" : "hidden print-tab-panel space-y-3"}
+          hidden={activeSection !== "warehouses"}
+        >
+          <h3 className="section-heading">
+            {labels.warehouses}
+          </h3>
+          {snapshot.warehouses.map((warehouse) => (
+            <WarehouseEditor
+              key={warehouse.code + JSON.stringify(warehouse)}
+              labels={labels}
+              lang={lang}
+              warehouse={warehouse}
+              onSave={(next) => commit({ section: "warehouse", ...next }, formatTranslationTemplate(labels.warehouseSaved, { code: next.code }))}
+              onDelete={admin?.isAdmin ? () => admin.openDelete("warehouses", warehouse as unknown as Record<string, unknown>) : undefined}
+            />
+          ))}
+          {snapshot.warehouses.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noWarehouses}</p> : null}
+        </section>
+
+        <section
+          className={activeSection === "buyers" ? "space-y-3 anim-enter" : "hidden print-tab-panel space-y-3"}
+          hidden={activeSection !== "buyers"}
+        >
+          <h3 className="section-heading">
+            {labels.buyers}
+          </h3>
+          {snapshot.customers.map((customer) => (
+            <CustomerEditor
+              key={customer.code + JSON.stringify(customer)}
+              labels={labels}
+              lang={lang}
+              customerTypes={t2.finance.customerTypes}
+              customer={customer}
+              onSave={(next) => commit({ section: "customer", ...next }, formatTranslationTemplate(labels.buyerSaved, { name: next.companyName }))}
+              onDelete={admin?.isAdmin ? () => admin.openDelete("customers", customer as unknown as Record<string, unknown>) : undefined}
+            />
+          ))}
+          {snapshot.customers.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noBuyers}</p> : null}
+        </section>
+
+        <section
+          className={activeSection === "operators" ? "surface p-5 space-y-4 anim-enter" : "hidden print-tab-panel surface p-5 space-y-4"}
+          hidden={activeSection !== "operators"}
+        >
+          <h3 className="section-heading">
+            {labels.operators}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <Field label={labels.newOperatorName} value={newOperator.fullName} onChange={(value) => setNewOperator({ ...newOperator, fullName: value })} />
+            <Field label={labels.email} value={newOperator.email} onChange={(value) => setNewOperator({ ...newOperator, email: value })} />
+            <Select label={labels.role} value={newOperator.role} options={ROLES.map((value) => ({ value, label: t.roles[value] }))} onChange={(value) => setNewOperator({ ...newOperator, role: value as UserRole })} />
+            <Field label={labels.password} value={newOperator.password} onChange={(value) => setNewOperator({ ...newOperator, password: value })} />
+            <button
+              className="btn btn-primary self-end"
+              onClick={async () => {
+                const saved = await commit({ section: "operator", ...newOperator }, labels.operatorSaved);
+                if (saved) {
+                  setNewOperator({ email: "", fullName: "", role: "WEIGHBRIDGE_CLERK", isActive: true, phone: "", password: "" });
+                }
+              }}
+            >
+              {labels.addOperator}
+            </button>
+          </div>
+          {snapshot.operators.map((operator) => (
+            <OperatorEditor
+              key={operator.email + JSON.stringify(operator)}
+              labels={labels}
+              lang={lang}
+              roles={t.roles}
+              operator={operator}
+              onSave={(next) => commit({ section: "operator", ...next }, labels.operatorSaved)}
+              onDelete={admin?.isAdmin ? () => admin.openDelete("operators", operator as unknown as Record<string, unknown>) : undefined}
+            />
+          ))}
+          {snapshot.operators.length === 0 ? <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{labels.noOperators}</p> : null}
+        </section>
       </fieldset>
     </div>
   );

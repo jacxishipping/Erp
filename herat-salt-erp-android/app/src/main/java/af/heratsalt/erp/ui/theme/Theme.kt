@@ -123,12 +123,15 @@ fun HeratSaltErpTheme(
     val mineColors = if (darkTheme) DarkMineColors else LightMineColors
     val layoutDirection = if (langCode.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    // Synchronize system status & navigation bar icon luminance with active Dark/Light theme
+    // Synchronize system status & navigation bar icon luminance and window RTL direction with active theme & language
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
+            val viewDir = if (langCode.isRtl) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
+            view.layoutDirection = viewDir
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                window.decorView.layoutDirection = viewDir
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !darkTheme
                 controller.isAppearanceLightNavigationBars = !darkTheme

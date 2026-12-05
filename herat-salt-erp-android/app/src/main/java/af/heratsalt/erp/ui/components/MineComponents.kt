@@ -103,46 +103,21 @@ fun KpiCard(
     subtitle: String,
     accentValue: Boolean = true,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
+    @Suppress("UNUSED_PARAMETER") icon: ImageVector? = null,
 ) {
     val c = LocalMineColors.current
     MineCard(
         modifier = modifier,
         contentPadding = PaddingValues(14.dp),
-        accentBorder = accentValue && !c.isDark,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = c.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (icon != null) {
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (accentValue) c.accentSubtle else c.bgElevated),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (accentValue) c.accent else c.textSecondary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = c.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(6.dp))
         Text(
             text = value,
             style = KpiValueStyle,
@@ -206,7 +181,7 @@ fun MineSummaryStrip(
                     modifier = Modifier
                         .padding(horizontal = 8.dp)
                         .width(1.dp)
-                        .height(26.dp)
+                        .height(24.dp)
                         .background(c.borderHair),
                 )
             }
@@ -215,7 +190,7 @@ fun MineSummaryStrip(
 }
 
 /**
- * Non-interactive monospace code tag for ticket numbers, truck plates, SKUs, GL codes, and zone IDs.
+ * Quiet non-interactive monospace code tag for ticket numbers, truck plates, SKUs, GL codes, and zone IDs.
  */
 @Composable
 fun MineCodeTag(
@@ -224,19 +199,17 @@ fun MineCodeTag(
     accent: Boolean = true,
 ) {
     val c = LocalMineColors.current
-    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(if (accent) c.accentSubtle else c.bgElevated)
-            .border(1.dp, if (accent) c.accent.copy(alpha = 0.25f) else c.borderHair, shape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(4.dp))
+            .background(c.bgElevated)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            style = MonoDataStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-            color = if (accent) c.accent else c.textPrimary,
+            style = MonoDataStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+            color = if (accent) c.accent else c.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -343,6 +316,25 @@ fun MineDangerButton(
     }
 }
 
+/**
+ * Normalizes Persian/Pashto (۰-۹) and Eastern Arabic-Indic (٠-٩) numerals
+ * and Arabic decimal separators (٫) into standard ASCII digits (0-9) and period (.).
+ */
+fun normalizeMineNumericInput(raw: String): String {
+    if (raw.isEmpty()) return raw
+    val sb = StringBuilder(raw.length)
+    for (ch in raw) {
+        when (ch) {
+            in '\u06F0'..'\u06F9' -> sb.append((ch.code - 0x06F0).digitToChar())
+            in '\u0660'..'\u0669' -> sb.append((ch.code - 0x0660).digitToChar())
+            '\u066B' -> sb.append('.')
+            '\u066C', '\u060C' -> { /* strip thousands separator */ }
+            else -> sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
 @Composable
 fun MineTextField(
     value: String,
@@ -359,6 +351,10 @@ fun MineTextField(
 ) {
     val c = LocalMineColors.current
     var passwordVisible by remember { mutableStateOf(false) }
+    val isNumeric = keyboardType == KeyboardType.Number ||
+        keyboardType == KeyboardType.Decimal ||
+        keyboardType == KeyboardType.Phone ||
+        keyboardType == KeyboardType.NumberPassword
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -369,7 +365,9 @@ fun MineTextField(
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { next ->
+                onValueChange(if (isNumeric) normalizeMineNumericInput(next) else next)
+            },
             placeholder = if (placeholder.isNotEmpty()) {
                 { Text(placeholder, color = c.textPlaceholder, style = MaterialTheme.typography.bodyMedium) }
             } else null,
@@ -384,6 +382,17 @@ fun MineTextField(
                             contentDescription = if (passwordVisible) "Hide password" else "Show password",
                             tint = c.textMuted,
                             modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else if (value.isNotEmpty() && singleLine) {
+                {
+                    IconButton(onClick = { onValueChange("") }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear",
+                            tint = c.textMuted,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
@@ -404,7 +413,7 @@ fun MineTextField(
                 unfocusedTextColor = c.textPrimary,
                 cursorColor = c.accent,
             ),
-            textStyle = if (keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Decimal) {
+            textStyle = if (isNumeric) {
                 MonoDataStyle.copy(color = c.textPrimary, fontSize = 15.sp)
             } else {
                 MaterialTheme.typography.bodyMedium.copy(color = c.textPrimary)
@@ -656,20 +665,14 @@ enum class StatusTone { POSITIVE, WARNING, NEGATIVE, SKY, NEUTRAL }
 @Composable
 fun MineStatusBadge(text: String, tone: StatusTone) {
     val c = LocalMineColors.current
-    val (bg, fg) = when (tone) {
-        StatusTone.POSITIVE -> c.positiveSubtle to c.positive
-        StatusTone.WARNING -> c.warningSubtle to c.warning
-        StatusTone.NEGATIVE -> c.negativeSubtle to c.negative
-        StatusTone.SKY -> c.skySubtle to c.sky
-        StatusTone.NEUTRAL -> c.bgElevated to c.textSecondary
+    val fg = when (tone) {
+        StatusTone.POSITIVE -> c.positive
+        StatusTone.WARNING -> c.warning
+        StatusTone.NEGATIVE -> c.negative
+        StatusTone.SKY -> c.sky
+        StatusTone.NEUTRAL -> c.textSecondary
     }
-    val shape = RoundedCornerShape(6.dp)
     Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, fg.copy(alpha = if (tone == StatusTone.NEUTRAL) 0.14f else 0.24f), shape)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -682,7 +685,7 @@ fun MineStatusBadge(text: String, tone: StatusTone) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = fg,
             maxLines = 1,
         )
@@ -745,7 +748,7 @@ fun MineProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(7.dp)
+            .height(6.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(c.bgElevated),
     ) {
@@ -810,16 +813,13 @@ fun ModuleDetailHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(c.bgElevated)
-                    .border(1.dp, c.borderHair, RoundedCornerShape(10.dp)),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
@@ -828,7 +828,7 @@ fun ModuleDetailHeader(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
@@ -856,7 +856,7 @@ fun ModuleDetailHeader(
                         containerColor = c.accent,
                         contentColor = c.accentOn,
                     ),
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(actionIcon, contentDescription = actionLabel ?: "Action")
                 }

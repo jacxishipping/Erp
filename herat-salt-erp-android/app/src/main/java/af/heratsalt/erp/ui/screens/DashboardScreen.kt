@@ -72,37 +72,17 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Mine Office Operational Status Strip
-        item {
-            MineCard(contentPadding = PaddingValues(14.dp), accentBorder = state.pendingSyncCount > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = erp.appSettings.companyName,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = c.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "${erp.appSettings.mompLicenseNo} · 1 USD = ${erp.usdToAfn} AFN",
-                            style = MonoMetaStyle,
-                            color = c.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    MineStatusBadge(
-                        text = if (state.pendingSyncCount > 0) "${state.pendingSyncCount} ${s.pending}" else if (isOffline) s.offlineMode else s.online,
-                        tone = if (isOffline || state.pendingSyncCount > 0) StatusTone.WARNING else StatusTone.POSITIVE,
-                    )
-                }
+        // Show sync/offline notice only when offline or holding queued field records
+        if (isOffline || state.pendingSyncCount > 0) {
+            item {
+                MineAlertBanner(
+                    message = if (state.pendingSyncCount > 0) {
+                        "${state.pendingSyncCount} ${s.pending} · ${erp.appSettings.mompLicenseNo}"
+                    } else {
+                        "${s.offlineMode} · 1 USD = ${erp.usdToAfn} AFN"
+                    },
+                    tone = StatusTone.WARNING,
+                )
             }
         }
 
@@ -115,7 +95,6 @@ fun DashboardScreen(
                         value = Localization.formatMt(extractedTodayMt),
                         subtitle = "${((extractedTodayMt / targetTodayMt) * 100).toInt()}% of ${targetTodayMt.toInt()} MT",
                         accentValue = true,
-                        icon = Icons.Rounded.Terrain,
                         modifier = Modifier.weight(1f),
                     )
                     KpiCard(
@@ -123,7 +102,6 @@ fun DashboardScreen(
                         value = Localization.formatMt(totalStockMt),
                         subtitle = "${erp.warehouses.size} warehouses",
                         accentValue = false,
-                        icon = Icons.Rounded.Warehouse,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -133,7 +111,6 @@ fun DashboardScreen(
                         value = Localization.formatMt(dispatchedMt),
                         subtitle = "${activeTickets.size} active tickets",
                         accentValue = false,
-                        icon = Icons.Rounded.LocalShipping,
                         modifier = Modifier.weight(1f),
                     )
                     KpiCard(
@@ -145,7 +122,6 @@ fun DashboardScreen(
                         },
                         subtitle = "FX 1 USD = ${erp.usdToAfn} AFN",
                         accentValue = state.permissions.canViewFinancials,
-                        icon = Icons.Rounded.Payments,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -156,7 +132,7 @@ fun DashboardScreen(
         item {
             MineSectionHeader(title = s.quickActions)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.permissions.canCreateWeighbridge) {
                     QuickActionTile(
                         icon = Icons.Rounded.Scale,
@@ -298,7 +274,6 @@ fun DashboardScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 MineCard {
-                    // Legend + Selected Day Readout
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -324,7 +299,6 @@ fun DashboardScreen(
                             .fillMaxWidth()
                             .height(146.dp),
                     ) {
-                        // Subtle 50% and 100% horizontal reference guide lines
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -395,33 +369,50 @@ fun DashboardScreen(
             }
         }
 
-        // Recent Activity Feed
-        item {
-            MineSectionHeader(title = s.recentActivity, trailingText = "${erp.auditLogs.size} events")
-        }
-        items(erp.auditLogs.take(5), key = { it.id }) { log ->
-            val actionTone = when {
-                log.action.contains("VOID", true) || log.action.contains("DELETE", true) -> StatusTone.NEGATIVE
-                log.action.contains("CREATE", true) || log.action.contains("ISSUE", true) || log.action.contains("PAID", true) -> StatusTone.POSITIVE
-                log.action.contains("SYNC", true) || log.action.contains("UPDATE", true) -> StatusTone.SKY
-                else -> StatusTone.NEUTRAL
-            }
-            MineCard(contentPadding = PaddingValues(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MineCodeTag(log.recordRef)
-                        MineStatusBadge(log.action.replace('_', ' '), actionTone)
+        // Recent Activity Feed grouped into one clean card with hairline dividers
+        if (erp.auditLogs.isNotEmpty()) {
+            item {
+                val recentLogs = erp.auditLogs.take(5)
+                MineSectionHeader(title = s.recentActivity, trailingText = "${erp.auditLogs.size}")
+                Spacer(Modifier.height(10.dp))
+                MineCard(contentPadding = PaddingValues(14.dp)) {
+                    recentLogs.forEachIndexed { idx, log ->
+                        val actionTone = when {
+                            log.action.contains("VOID", true) || log.action.contains("DELETE", true) -> StatusTone.NEGATIVE
+                            log.action.contains("CREATE", true) || log.action.contains("ISSUE", true) || log.action.contains("PAID", true) -> StatusTone.POSITIVE
+                            log.action.contains("SYNC", true) || log.action.contains("UPDATE", true) -> StatusTone.SKY
+                            else -> StatusTone.NEUTRAL
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                MineCodeTag(log.recordRef)
+                                MineStatusBadge(log.action.replace('_', ' '), actionTone)
+                            }
+                            Text(log.createdAt.take(16).replace('T', ' '), style = MonoMetaStyle, color = c.textMuted)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            log.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (idx < recentLogs.lastIndex) {
+                            Spacer(Modifier.height(10.dp))
+                            HorizontalDivider(color = c.borderHair)
+                            Spacer(Modifier.height(10.dp))
+                        }
                     }
-                    Text(log.createdAt.take(16).replace('T', ' '), style = MonoMetaStyle, color = c.textMuted)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                Spacer(Modifier.height(4.dp))
-                Text("${log.actorName} · ${log.tableName}", style = MonoMetaStyle, color = c.textSecondary)
             }
         }
     }
@@ -465,36 +456,28 @@ private fun QuickActionTile(
 ) {
     val c = LocalMineColors.current
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = modifier
-            .heightIn(min = 90.dp)
+            .heightIn(min = 74.dp)
             .clip(shape)
             .background(if (highlight) c.accentSubtle else c.bgCard)
-            .border(1.dp, if (highlight) c.accent.copy(alpha = 0.65f) else c.borderHair, shape)
+            .border(1.dp, if (highlight) c.accent.copy(alpha = 0.45f) else c.borderHair, shape)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (highlight) c.accent else c.bgElevated),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (highlight) c.accentOn else c.accent,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (highlight) c.accent else c.textSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

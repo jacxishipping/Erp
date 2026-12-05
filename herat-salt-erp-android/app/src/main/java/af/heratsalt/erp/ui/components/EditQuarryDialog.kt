@@ -13,8 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -66,10 +68,13 @@ fun EditQuarryDialog(
     val isReservesValid = reservesValue != null && reservesValue >= 0.0
     val canSubmit = !saving && isNameValid && isTargetValid && isReservesValid
 
+    val layoutDirection = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
     Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,6 +306,7 @@ fun EditQuarryDialog(
                 }
             }
         }
+        }
     }
 }
 
@@ -323,7 +329,9 @@ fun DeleteQuarryConfirmationDialog(
     var errorMessage by remember(zone.id) { mutableStateOf<String?>(null) }
 
     val showDeactivateFallback = !errorMessage.isNullOrBlank() && zone.isActive
+    val layoutDirection = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = c.bgCard,
@@ -440,4 +448,5 @@ fun DeleteQuarryConfirmationDialog(
             )
         },
     )
+    }
 }

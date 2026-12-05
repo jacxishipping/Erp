@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Vazirmatn } from "next/font/google";
-import Script from "next/script";
 import { SwRegistrar } from "@/components/SwRegistrar";
 import "./globals.css";
 
@@ -45,6 +44,8 @@ export const metadata: Metadata = {
   },
 };
 
+const INLINE_EXT_GUARD = `(function(){if(typeof window==="undefined"||window.__erpExtGuardInstalled)return;window.__erpExtGuardInstalled=true;var R=/(?:chrome|moz|safari-web)-extension:\\/\\/|Failed to connect to MetaMask|nkbihfbeogaeaoehlefnkodbefgpgknn|inpage\\.js/i;function m(v){if(!v)return false;if(typeof v==="string")return R.test(v);if(typeof v==="object"){var a=typeof v.message==="string"?v.message:"",b=typeof v.stack==="string"?v.stack:"",c=typeof v.filename==="string"?v.filename:"";if(R.test(a)||R.test(b)||R.test(c))return true;try{if(R.test(String(v)))return true}catch{}}return false}function s(e){if(!e)return false;if(m(e.filename)||m(e.message)||m(e.error)||m(e.reason)){if(typeof e.preventDefault==="function")e.preventDefault();if(typeof e.stopPropagation==="function")e.stopPropagation();if(typeof e.stopImmediatePropagation==="function")e.stopImmediatePropagation();return true}return false}var o=window.addEventListener.bind(window);o("error",s,true);o("unhandledrejection",s,true);o("error",s,false);o("unhandledrejection",s,false);window.addEventListener=function(t,l,p){if((t==="error"||t==="unhandledrejection")&&typeof l==="function"){return o(t,function(e){if(s(e))return;return l.apply(this,arguments)},p)}return o(t,l,p)};var ce=console.error;if(typeof ce==="function"){console.error=function(){for(var i=0;i<arguments.length;i++){if(m(arguments[i]))return}return ce.apply(console,arguments)}}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -57,8 +58,10 @@ export default function RootLayout({
       data-theme="dark"
       className={`${inter.variable} ${jetbrainsMono.variable} ${vazirmatn.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: INLINE_EXT_GUARD }} />
+      </head>
       <body className="min-h-full">
-        <Script src="/ext-guard.js" strategy="beforeInteractive" />
         <SwRegistrar />
         {children}
       </body>

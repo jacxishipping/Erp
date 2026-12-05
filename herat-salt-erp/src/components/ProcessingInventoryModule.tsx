@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import { AsyncForm, normalizeNumericInput } from "@/components/AsyncForm";
 import { DataTable } from "@/components/DataTable";
 import { AdminInlineActions } from "@/components/AdminCrudContext";
-import { CheckCircle2, Factory, Package, Plus, Warehouse as WarehouseIcon } from "lucide-react";
+import { CheckCircle2, Factory, Package, Plus, Printer, Warehouse as WarehouseIcon } from "lucide-react";
 import { InventoryTransfer, LangCode, ProcessingBatch, SaltGrade, UserRole, Warehouse, WarehouseStockItem, WeighbridgeTicket } from "@/types/erp";
 import { TranslationDict } from "@/lib/i18n";
 import { Phase2Dict } from "@/lib/i18n-phase2";
@@ -25,6 +26,7 @@ export function ProcessingInventoryModule({
 }: ProcessingInventoryModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
   const ux = EASY_UX[lang];
+  const [activeSection, setActiveSection] = useState<"stock" | "batches" | "transfers" | "dispatched">("stock");
   const [showForm, setShowForm] = useState(false);
   const [intakeTonnageMt, setIntakeTonnageMt] = useState(100);
   const [outputTonnageMt, setOutputTonnageMt] = useState(88);
@@ -43,30 +45,85 @@ export function ProcessingInventoryModule({
   const recoveryPreviewPct = intakeTonnageMt > 0 ? Math.min(100, (outputTonnageMt / intakeTonnageMt) * 100) : 0;
   const iodineInRange = iodinePpm >= 30 && iodinePpm <= 60;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     const wh = warehouses.find((w) => w.id === warehouseId) || warehouses[0];
     await onCreateBatch({ intakeTonnageMt, outputTonnageMt, saltGrade, iodinePpm, moistureAfterPct, warehouseId: wh.id, warehouseCode: wh.code, supervisorName: t.roles[role] });
     setShowForm(false);
   }
 
   return (
-    <div className="space-y-6 anim-enter">
+    <div className="space-y-6 anim-enter print-inventory-report">
       <div className="page-header">
         <div>
           <h2 className="page-title">{t2.processing.title}</h2>
           <p className="page-subtitle">{t2.processing.subtitle}</p>
         </div>
-        {perms.canManageProcessing && (
-          <button type="button" onClick={() => setShowForm((v) => !v)} className="btn btn-primary shrink-0">
-            <Plus className="h-3.5 w-3.5" /> {t2.processing.newBatchBtn}
+        <div className="flex items-center gap-2 shrink-0 no-print">
+          <button type="button" onClick={() => window.print()} className="btn text-xs">
+            <Printer className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+            {lang === "fa" ? "چاپ گزارش موجودی" : lang === "ps" ? "د زېرمې راپور چاپ" : "Print Inventory"}
           </button>
-        )}
+          {perms.canManageProcessing && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection("batches");
+                setShowForm((v) => !v);
+              }}
+              className="btn btn-primary shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" /> {t2.processing.newBatchBtn}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Section Sub-Tabs */}
+      <div className="section-tabs no-print" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "stock"}
+          onClick={() => setActiveSection("stock")}
+          className={`tab-underline ${activeSection === "stock" ? "active" : ""}`}
+        >
+          <span>{t2.processing.stockTitle}</span>
+          <span className="tab-count">{warehouses.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "batches"}
+          onClick={() => setActiveSection("batches")}
+          className={`tab-underline ${activeSection === "batches" ? "active" : ""}`}
+        >
+          <span>{t2.processing.batchTableTitle}</span>
+          <span className="tab-count">{processingBatches.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "transfers"}
+          onClick={() => setActiveSection("transfers")}
+          className={`tab-underline ${activeSection === "transfers" ? "active" : ""}`}
+        >
+          <span>{t2.processing.transferSectionTitle}</span>
+          <span className="tab-count">{inventoryTransfers.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "dispatched"}
+          onClick={() => setActiveSection("dispatched")}
+          className={`tab-underline ${activeSection === "dispatched" ? "active" : ""}`}
+        >
+          <span>{t2.processing.dispatchedSalt}</span>
+        </button>
       </div>
 
       {/* Guided New Batch Form */}
       {showForm && perms.canManageProcessing && (
-        <form onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter">
+        <AsyncForm onSubmit={handleSubmit} className="surface p-5 space-y-4 anim-enter" fieldsetClassName="async-fields space-y-4">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span style={{ color: "var(--text-muted)" }}>{ux.forms.quickPresets}</span>
             {[50, 100, 150, 200].map((preset) => (
@@ -87,10 +144,10 @@ export function ProcessingInventoryModule({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Field label={t.weighbridge.saltGrade}><select value={saltGrade} onChange={(e) => setSaltGrade(e.target.value as SaltGrade)} className="field w-full">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select></Field>
             <Field label={t2.processing.warehouse}><select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className="field w-full">{warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {lang === "fa" ? w.nameFa : lang === "ps" ? w.namePs : w.nameEn}</option>)}</select></Field>
-            <Field label={t2.processing.intakeMt}><input type="number" step="0.5" min={1} required value={intakeTonnageMt} onChange={(e) => setIntakeTonnageMt(Number(e.target.value))} className="field w-full mono font-semibold" /></Field>
-            <Field label={t2.processing.outputMt}><input type="number" step="0.5" min={0.5} max={intakeTonnageMt} required value={outputTonnageMt} onChange={(e) => setOutputTonnageMt(Number(e.target.value))} className="field w-full mono font-semibold" /></Field>
-            <Field label={t2.processing.iodinePpm}><input type="number" step="0.5" min={0} required value={iodinePpm} onChange={(e) => setIodinePpm(Number(e.target.value))} className="field w-full mono" /></Field>
-            <Field label={t2.processing.moistureAfter}><input type="number" step="0.1" min={0} required value={moistureAfterPct} onChange={(e) => setMoistureAfterPct(Number(e.target.value))} className="field w-full mono" /></Field>
+            <Field label={t2.processing.intakeMt}><input type="number" step="0.5" min={1} required value={intakeTonnageMt} onChange={(e) => setIntakeTonnageMt(Number(normalizeNumericInput(e.target.value)))} className="field w-full mono font-semibold" /></Field>
+            <Field label={t2.processing.outputMt}><input type="number" step="0.5" min={0.5} max={intakeTonnageMt} required value={outputTonnageMt} onChange={(e) => setOutputTonnageMt(Number(normalizeNumericInput(e.target.value)))} className="field w-full mono font-semibold" /></Field>
+            <Field label={t2.processing.iodinePpm}><input type="number" step="0.5" min={0} required value={iodinePpm} onChange={(e) => setIodinePpm(Number(normalizeNumericInput(e.target.value)))} className="field w-full mono" /></Field>
+            <Field label={t2.processing.moistureAfter}><input type="number" step="0.1" min={0} required value={moistureAfterPct} onChange={(e) => setMoistureAfterPct(Number(normalizeNumericInput(e.target.value)))} className="field w-full mono" /></Field>
           </div>
 
           {/* Live Recovery & WHO Iodine Preview */}
@@ -108,13 +165,16 @@ export function ProcessingInventoryModule({
             <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost">{t.weighbridge.close}</button>
             <button type="submit" className="btn btn-primary">{t2.processing.submitBatch}</button>
           </div>
-        </form>
+        </AsyncForm>
       )}
 
-      <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} text={t2.processing} mtLabel={t.common.mt} />
+      {/* Tab Panel: Dispatched Salt */}
+      <div className={activeSection === "dispatched" ? "space-y-4 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "dispatched"}>
+        <DispatchedSalt tickets={tickets} gradeLabel={(grade) => t.grades[grade]} text={t2.processing} mtLabel={t.common.mt} />
+      </div>
 
-      {/* Warehouse Stockpile Cards */}
-      <div className="space-y-3">
+      {/* Tab Panel: Warehouse Stockpile Cards */}
+      <div className={activeSection === "stock" ? "space-y-3 anim-enter" : "hidden print-tab-panel"} hidden={activeSection !== "stock"}>
         <h3 className="section-heading">
           <WarehouseIcon className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /> {t2.processing.stockTitle}
         </h3>
@@ -157,8 +217,8 @@ export function ProcessingInventoryModule({
         </div>
       </div>
 
-      {/* Processing Batches Table */}
-      <div className="surface overflow-hidden">
+      {/* Tab Panel: Processing Batches Table */}
+      <div className={activeSection === "batches" ? "surface overflow-hidden anim-enter" : "hidden print-tab-panel surface overflow-hidden"} hidden={activeSection !== "batches"}>
         <div className="table-header-icon"><Factory className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} /><span>{t2.processing.batchTableTitle}</span></div>
         <div className="table-wrap">
           <DataTable tableId="processing-batches" name={t2.processing.batchTableTitle} numericColumns={[3, 4, 5, 6]} className="w-full text-start text-xs">
@@ -185,18 +245,24 @@ export function ProcessingInventoryModule({
         </div>
       </div>
 
-      {/* Transfers */}
-      <div className="surface p-5 space-y-4">
+      {/* Tab Panel: Transfers */}
+      <div className={activeSection === "transfers" ? "surface p-5 space-y-4 anim-enter" : "hidden print-tab-panel surface p-5 space-y-4"} hidden={activeSection !== "transfers"}>
         <h3 className="section-heading">{t2.processing.transferSectionTitle}</h3>
         {perms.canManageInventory && onCreateTransfer && (
-          <form onSubmit={async (e) => { e.preventDefault(); await onCreateTransfer({ type: trfType, fromWarehouseCode: trfFrom, toWarehouseCode: trfType === "TRANSFER" ? trfTo : undefined, saltGrade: trfGrade, quantityMt: trfQty, reason: trfReason }); }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+          <AsyncForm
+            onSubmit={async () => {
+              await onCreateTransfer({ type: trfType, fromWarehouseCode: trfFrom, toWarehouseCode: trfType === "TRANSFER" ? trfTo : undefined, saltGrade: trfGrade, quantityMt: trfQty, reason: trfReason.trim() });
+            }}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs"
+            fieldsetClassName="async-fields contents"
+          >
             <select aria-label={t2.processing.transferType} value={trfType} onChange={(e) => setTrfType(e.target.value as "TRANSFER" | "SHRINKAGE_ADJUSTMENT")} className="field"><option value="TRANSFER">{t2.processing.warehouseTransfer}</option><option value="SHRINKAGE_ADJUSTMENT">{t2.processing.shrinkageAdjustment}</option></select>
             <select aria-label={t2.processing.transferFromWarehouse} value={trfFrom} onChange={(e) => setTrfFrom(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>{formatTranslationTemplate(t2.processing.transferFromOption, { warehouse: w.code })}</option>)}</select>
-            {trfType === "TRANSFER" ? <select aria-label={t2.processing.transferToWarehouse} value={trfTo} onChange={(e) => setTrfTo(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>{formatTranslationTemplate(t2.processing.transferToOption, { warehouse: w.code })}</option>)}</select> : <input aria-label={t2.processing.shrinkageReason} value={trfReason} onChange={(e) => setTrfReason(e.target.value)} className="field" placeholder={t2.processing.shrinkageReason} />}
+            {trfType === "TRANSFER" ? <select aria-label={t2.processing.transferToWarehouse} value={trfTo} onChange={(e) => setTrfTo(e.target.value)} className="field mono">{warehouses.map((w) => <option key={w.code} value={w.code}>{formatTranslationTemplate(t2.processing.transferToOption, { warehouse: w.code })}</option>)}</select> : <input aria-label={t2.processing.shrinkageReason} required value={trfReason} onChange={(e) => setTrfReason(e.target.value)} className="field" placeholder={t2.processing.shrinkageReason} />}
             <select aria-label={t.weighbridge.saltGrade} value={trfGrade} onChange={(e) => setTrfGrade(e.target.value as SaltGrade)} className="field">{Object.entries(t.grades).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
-            <input aria-label={t2.processing.quantityMt} type="number" step="0.5" min={0.5} value={trfQty} onChange={(e) => setTrfQty(Number(e.target.value))} className="field mono" placeholder={t.common.mt} />
+            <input aria-label={t2.processing.quantityMt} type="number" step="0.5" min={0.5} required value={trfQty} onChange={(e) => setTrfQty(Number(normalizeNumericInput(e.target.value)))} className="field mono" placeholder={t.common.mt} />
             <button type="submit" className="btn btn-primary">{t2.processing.recordTransfer}</button>
-          </form>
+          </AsyncForm>
         )}
         <div className="divide-y" style={{ borderColor: "var(--border-hair)" }}>
           {inventoryTransfers.map((trf) => (

@@ -179,7 +179,7 @@ export function DataTable({ tableId, name, children, className = "", numericColu
   }
 
   return (
-    <section className={`dt-root ${compact ? "dt-compact" : ""}`} data-table={tableId} aria-label={name}>
+    <section className={`dt-root ${compact ? "dt-compact" : ""}`} dir={lang === "en" ? "ltr" : "rtl"} lang={lang} data-table={tableId} aria-label={name}>
       <div className="dt-toolbar">
         <label className="dt-search">
           <span className="sr-only">{labels.search}: {name}</span>
@@ -247,7 +247,7 @@ export function DataTable({ tableId, name, children, className = "", numericColu
         <div className="dt-pagination">
           <label>{labels.pageSize}<select className="field" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); }}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
           <div className="dt-page-buttons">
-            {pageButtons.map(({ label, Icon, target, disabled }, index) => <React.Fragment key={label}>{index === 2 && <span>{labels.page} {paginated.page + 1} {labels.of} {paginated.pageCount}</span>}<button type="button" className="btn" aria-label={label} disabled={disabled} onClick={() => setPage(target)}><Icon aria-hidden="true" size={15} className={lang !== "en" ? "dt-rtl-icon" : ""} /></button></React.Fragment>)}
+            {pageButtons.map(({ label, Icon, target, disabled }, index) => <React.Fragment key={label}>{index === 2 && <span>{labels.page} {paginated.page + 1} {labels.of} {paginated.pageCount}</span>}<button type="button" className="btn" aria-label={label} disabled={disabled} onClick={() => setPage(target)}><Icon aria-hidden="true" size={15} className={lang !== "en" ? "dt-rtl-icon rtl:rotate-180" : "rtl:rotate-180"} /></button></React.Fragment>)}
           </div>
         </div>
       </div>

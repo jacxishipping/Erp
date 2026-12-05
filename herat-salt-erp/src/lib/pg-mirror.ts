@@ -574,9 +574,175 @@ async function pullDesktopModules(store: ErpServerState) {
       validUntil: row.valid_until ? String(row.valid_until).slice(0, 10) : "",
       status: row.status === "COMPLETED" ? "COMPLETED" as const : "ACTIVE" as const,
     }));
+
+  const [fleet, warehouses, batches, transfers, royalties, attendance, ppe] = await Promise.all([
+    pool.query(
+      `SELECT id::text, asset_code, name, category, engine_hours, next_service_hours,
+              status::text, COALESCE(last_service_date::text, '') AS last_service_date,
+              downtime_hours_month, COALESCE(last_note, '') AS last_note
+       FROM equipment_fleet
+       ORDER BY asset_code`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT id::text, code, name_en, name_fa, name_ps, location_type, capacity_mt
+       FROM warehouses
+       ORDER BY code`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT b.id::text, b.batch_code, b.intake_tonnage_mt, b.output_tonnage_mt,
+              b.salt_grade::text, b.iodine_ppm, b.moisture_after_pct,
+              w.id::text AS warehouse_id, w.code AS warehouse_code,
+              COALESCE(u.full_name, 'Supervisor') AS supervisor_name, b.processed_at
+       FROM processing_batches b
+       JOIN warehouses w ON w.id = b.warehouse_id
+       LEFT JOIN users u ON u.id = b.supervisor_id
+       ORDER BY b.processed_at DESC`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT id::text, transfer_code, transfer_type, from_warehouse, to_warehouse,
+              salt_grade::text, quantity_mt, COALESCE(reason, '') AS reason, created_at
+       FROM inventory_transfers
+       ORDER BY created_at DESC`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT id::text, period_label, extracted_mt, exported_mt,
+              royalty_rate_afn_mt, total_royalty_afn,
+              COALESCE(customs_border_ref, '') AS customs_border_ref, status::text
+       FROM momp_royalty_assessments
+       ORDER BY period_label DESC`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT id::text, client_sync_id::text, employee_code, full_name,
+              shift_code, method, check_in_at, status::text
+       FROM attendance_records
+       ORDER BY check_in_at DESC`
+    ).catch(() => ({ rows: [] })),
+    pool.query(
+      `SELECT id::text, employee_code, full_name, items, issued_date::text, inspector
+       FROM ppe_issuances
+       ORDER BY issued_date DESC`
+    ).catch(() => ({ rows: [] })),
+  ]);
+
+  if (fleet.rows.length > 0) {
+    store.fleetAssets = fleet.rows.map((row) => ({
+      id: String(row.id || `flt-${row.asset_code}`),
+      assetCode: String(row.asset_code),
+      name: String(row.name),
+      category: (["EXCAVATOR", "LOADER", "DUMP_TRUCK", "CRUSHER", "GENERATOR"].includes(String(row.category))
+        ? String(row.category)
+        : "EXCAVATOR") as ErpServerState["fleetAssets"][number]["category"],
+      engineHours: num(row.engine_hours),
+      nextServiceHours: num(row.next_service_hours),
+      status: (["OPERATIONAL", "SERVICE_DUE", "MAINTENANCE"].includes(String(row.status))
+        ? String(row.status)
+        : "OPERATIONAL") as ErpServerState["fleetAssets"][number]["status"],
+      lastServiceDate: String(row.last_service_date || "").slice(0, 10),
+      downtimeHoursMonth: num(row.downtime_hours_month),
+      lastNote: row.last_note ? String(row.last_note) : undefined,
+    }));
+  }
+
+  if (warehouses.rows.length > 0) {
+    store.warehouses = warehouses.rows.map((row) => ({
+      id: String(row.id),
+      code: String(row.code),
+      nameEn: String(row.name_en || row.code),
+      nameFa: String(row.name_fa || row.name_en || row.code),
+      namePs: String(row.name_ps || row.name_en || row.code),
+      locationType: (["ON_SITE_STOCKPILE", "HERAT_CITY_DEPOT", "BORDER_STAGING"].includes(String(row.location_type))
+        ? String(row.location_type)
+        : "ON_SITE_STOCKPILE") as ErpServerState["warehouses"][number]["locationType"],
+      capacityMt: num(row.capacity_mt),
+    }));
+  }
+
+  if (batches.rows.length > 0) {
+    store.processingBatches = batches.rows
+      .filter((row) => SALT_GRADES.has(String(row.salt_grade)))
+      .map((row) => {
+        const intake = num(row.intake_tonnage_mt);
+        const output = num(row.output_tonnage_mt);
+        return {
+          id: String(row.id || `proc-${row.batch_code}`),
+          batchCode: String(row.batch_code),
+          intakeTonnageMt: intake,
+          outputTonnageMt: output,
+          shrinkageMt: Math.max(0, Number((intake - output).toFixed(2))),
+          saltGrade: String(row.salt_grade) as ErpServerState["processingBatches"][number]["saltGrade"],
+          iodinePpm: num(row.iodine_ppm),
+          moistureAfterPct: num(row.moisture_after_pct),
+          warehouseId: String(row.warehouse_id),
+          warehouseCode: String(row.warehouse_code),
+          supervisorName: String(row.supervisor_name),
+          processedAt: new Date(String(row.processed_at)).toISOString(),
+        };
+      });
+  }
+
+  if (transfers.rows.length > 0) {
+    store.inventoryTransfers = transfers.rows
+      .filter((row) => SALT_GRADES.has(String(row.salt_grade)))
+      .map((row) => ({
+        id: String(row.id || `trf-${row.transfer_code}`),
+        transferCode: String(row.transfer_code),
+        type: String(row.transfer_type) === "SHRINKAGE_ADJUSTMENT" ? "SHRINKAGE_ADJUSTMENT" : "TRANSFER",
+        fromWarehouseCode: String(row.from_warehouse),
+        toWarehouseCode: row.to_warehouse ? String(row.to_warehouse) : undefined,
+        saltGrade: String(row.salt_grade) as ErpServerState["inventoryTransfers"][number]["saltGrade"],
+        quantityMt: num(row.quantity_mt),
+        reason: String(row.reason || ""),
+        recordedBy: "Warehouse Officer",
+        createdAt: new Date(String(row.created_at)).toISOString(),
+      }));
+  }
+
+  if (royalties.rows.length > 0) {
+    store.mompRoyalties = royalties.rows.map((row) => ({
+      id: String(row.id || `momp-${row.period_label}`),
+      periodLabel: String(row.period_label),
+      extractedMt: num(row.extracted_mt),
+      exportedMt: num(row.exported_mt),
+      royaltyRateAfnPerMt: num(row.royalty_rate_afn_mt),
+      totalRoyaltyAfn: num(row.total_royalty_afn),
+      customsBorderRef: String(row.customs_border_ref || ""),
+      status: (["PENDING", "FILED", "PAID"].includes(String(row.status))
+        ? String(row.status)
+        : "PENDING") as ErpServerState["mompRoyalties"][number]["status"],
+    }));
+  }
+
+  if (attendance.rows.length > 0) {
+    store.attendanceRecords = attendance.rows.map((row) => ({
+      id: String(row.id || `att-${String(row.client_sync_id).slice(0, 8)}`),
+      clientSyncId: String(row.client_sync_id),
+      employeeCode: String(row.employee_code),
+      fullName: String(row.full_name),
+      shiftCode: (row.shift_code === "SHIFT_B_NIGHT" ? "SHIFT_B_NIGHT" : "SHIFT_A_DAY") as ErpServerState["attendanceRecords"][number]["shiftCode"],
+      method: (["BIOMETRIC_FINGERPRINT", "TAZKIRA_RFID", "MANUAL_SUPERVISOR"].includes(String(row.method))
+        ? String(row.method)
+        : "BIOMETRIC_FINGERPRINT") as ErpServerState["attendanceRecords"][number]["method"],
+      checkInAt: new Date(String(row.check_in_at)).toISOString(),
+      status: (["PRESENT", "LATE", "ABSENT"].includes(String(row.status))
+        ? String(row.status)
+        : "PRESENT") as ErpServerState["attendanceRecords"][number]["status"],
+      syncState: "SYNCED" as const,
+    }));
+  }
+
+  if (ppe.rows.length > 0) {
+    store.ppeIssuances = ppe.rows.map((row) => ({
+      id: String(row.id),
+      employeeCode: String(row.employee_code),
+      fullName: String(row.full_name),
+      items: String(row.items),
+      issuedDate: String(row.issued_date).slice(0, 10),
+      inspector: String(row.inspector || "HSE Inspector"),
+    }));
+  }
 }
 
-export async function pushStore(store: ErpServerState): Promise<void> {
+async function pushStore(store: ErpServerState): Promise<void> {
   if (!getPgPool()) return;
   assignIdentities(store);
   const actor = (await userId()) || "";
@@ -584,13 +750,34 @@ export async function pushStore(store: ErpServerState): Promise<void> {
 
   for (const zone of store.zones) {
     await run(
-      `UPDATE mine_zones
-       SET gps_coords = COALESCE($2, gps_coords),
-           today_extracted_mt = $3,
-           estimated_reserves_mt = $4,
-           daily_target_mt = $5
-       WHERE code = $1`,
-      [zone.code, zone.gpsCoords || null, zone.todayExtractedMt, zone.estimatedReservesMt, zone.dailyTargetMt]
+      `INSERT INTO mine_zones (
+         code, region, name_en, name_fa, name_ps, zone_type, gps_coords,
+         today_extracted_mt, estimated_reserves_mt, daily_target_mt, is_active
+       ) VALUES ($1,$2,$3,$4,$5,$6::zone_type,$7,$8,$9,$10,$11)
+       ON CONFLICT (code) DO UPDATE SET
+         region = EXCLUDED.region,
+         name_en = EXCLUDED.name_en,
+         name_fa = EXCLUDED.name_fa,
+         name_ps = EXCLUDED.name_ps,
+         zone_type = EXCLUDED.zone_type,
+         gps_coords = COALESCE(EXCLUDED.gps_coords, mine_zones.gps_coords),
+         today_extracted_mt = EXCLUDED.today_extracted_mt,
+         estimated_reserves_mt = EXCLUDED.estimated_reserves_mt,
+         daily_target_mt = EXCLUDED.daily_target_mt,
+         is_active = EXCLUDED.is_active`,
+      [
+        zone.code,
+        zone.region,
+        zone.nameEn,
+        zone.nameFa,
+        zone.namePs,
+        zone.zoneType,
+        zone.gpsCoords || null,
+        zone.todayExtractedMt,
+        zone.estimatedReservesMt,
+        zone.dailyTargetMt,
+        zone.isActive,
+      ]
     );
   }
 
@@ -841,13 +1028,14 @@ export async function pushStore(store: ErpServerState): Promise<void> {
     await run(
       `INSERT INTO employees (
          employee_code, full_name, tazkira_no, role_title, daily_wage_afn, ton_bonus_afn,
-         days_worked, advances_deduction_afn
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         days_worked, advances_deduction_afn, salary_status
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        ON CONFLICT (employee_code) DO UPDATE SET
          days_worked = EXCLUDED.days_worked,
          daily_wage_afn = EXCLUDED.daily_wage_afn,
          ton_bonus_afn = EXCLUDED.ton_bonus_afn,
-         advances_deduction_afn = EXCLUDED.advances_deduction_afn`,
+         advances_deduction_afn = EXCLUDED.advances_deduction_afn,
+         salary_status = EXCLUDED.salary_status`,
       [
         employee.employeeCode,
         employee.fullName,
@@ -857,6 +1045,7 @@ export async function pushStore(store: ErpServerState): Promise<void> {
         employee.tonBonusAfn,
         employee.daysWorked,
         employee.advancesDeductionAfn,
+        employee.salaryStatus === "PAID" ? "PAID" : "UNPAID",
       ]
     );
   }
