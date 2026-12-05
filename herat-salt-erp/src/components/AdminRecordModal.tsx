@@ -38,6 +38,7 @@ const COPY: Record<
     recordsCount: string;
     edit: string;
     del: string;
+    immutableNotice: string;
   }
 > = {
   en: {
@@ -57,6 +58,7 @@ const COPY: Record<
     recordsCount: "records",
     edit: "Edit",
     del: "Delete",
+    immutableNotice: "Corrections use reversing journals or credit notes.",
   },
   fa: {
     editTitle: "ویرایش ریکارد",
@@ -75,6 +77,7 @@ const COPY: Record<
     recordsCount: "ریکارد",
     edit: "ویرایش",
     del: "حذف",
+    immutableNotice: "اصلاح از طریق ورودی معکوس یا کریدیت نوت انجام می‌شود.",
   },
   ps: {
     editTitle: "ریکارډ سمون",
@@ -93,6 +96,7 @@ const COPY: Record<
     recordsCount: "ریکارډونه",
     edit: "سمون",
     del: "حذف",
+    immutableNotice: "سمون د معکوس ژورنال یا کریدیت نوت له لارې کیږي.",
   },
 };
 
@@ -629,6 +633,7 @@ export function AdminDataManagerModal({
                         f.name !== "password"
                     )
                     .slice(0, 4);
+                  const immutable = activeEntity === "invoices" || activeEntity === "financialLedger" || activeEntity === "journals";
 
                   return (
                     <div
@@ -663,22 +668,28 @@ export function AdminDataManagerModal({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onEdit(activeEntity, row)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 transition-colors cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>{t.edit}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(activeEntity, row)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>{t.del}</span>
-                        </button>
+                        {immutable ? (
+                          <span className="text-[11px] text-slate-500">{t.immutableNotice}</span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onEdit(activeEntity, row)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>{t.edit}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDelete(activeEntity, row)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{t.del}</span>
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   );

@@ -38,9 +38,10 @@ interface FinanceSalesModuleProps {
   mompRoyalties: MompRoyaltyAssessment[];
   initialOpenForm?: boolean;
   onToast?: (msg: string) => void;
-  onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string }) => Promise<void>;
+  onCreateEntry: (entry: Omit<FinancialEntry, "id" | "amountAfnEquiv" | "recordedAt"> & { billNumber?: string; royaltyId?: string; clientSyncId: string }) => Promise<void>;
   onUpdateRoyaltyStatus: (royaltyId: string, status: "FILED" | "PAID") => Promise<void>;
   onRecordInvoicePayment?: (invoiceId: string, paymentAfn: number) => Promise<void>;
+  onCreditNote?: (invoiceId: string, amountAfn: number) => Promise<void>;
   onExportCsv: () => void;
 }
 
@@ -62,6 +63,7 @@ export function FinanceSalesModule({
   onCreateEntry,
   onUpdateRoyaltyStatus,
   onRecordInvoicePayment,
+  onCreditNote,
   onExportCsv,
 }: FinanceSalesModuleProps) {
   const perms = ROLE_PERMISSIONS[role];
@@ -119,6 +121,7 @@ export function FinanceSalesModule({
       bankRef: method === "BANK_TRANSFER" ? bankRef.trim() : undefined,
       billNumber: entryType === "SUPPLIER_BILL" ? sourceId.trim() : undefined,
       royaltyId: entryType === "ROYALTY_PAYMENT" ? sourceId.trim() : undefined,
+      clientSyncId: crypto.randomUUID(),
       recordedBy: t.roles[role],
     });
     setShowForm(false);
@@ -532,7 +535,15 @@ export function FinanceSalesModule({
                         {t2.finance.settleBalance}
                       </button>
                     )}
-                    <AdminInlineActions entity="invoices" record={inv as unknown as Record<string, unknown>} />
+                    {perms.canManageFinance && onCreditNote && (
+                      <button
+                        type="button"
+                        onClick={() => onCreditNote(inv.invoiceNumber, inv.status === "PAID" ? inv.totalAfn : remaining)}
+                        className="btn py-1 px-2.5 text-[11px]"
+                      >
+                        {t2.parity.sales.creditNote}
+                      </button>
+                    )}
                   </div>
                 </div>
               );

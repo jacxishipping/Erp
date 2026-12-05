@@ -50,9 +50,11 @@ flowchart TB
 ### Financial Consistency
 
 - Invoice settlement is one transaction: the invoice is locked, overpayment is rejected, `financial_ledger.invoice_id` is written, customer receivables are updated, and the payment method determines the balanced cash/bank/Hawala journal.
+- Mutating operations use client-generated operation IDs stored in `erp_operations`; retries return the original result. A PostgreSQL advisory lock serializes operations across app instances. Customer payments cascade across open invoices through `invoice_payments`.
 - Sales validate ticket ownership and uniqueness, ticket quantity, buyer credit limits, active contract ceilings, and available stock. Stock deductions create `SALE_DISPATCH` transfer records in the same transaction.
 - Deferred PostgreSQL triggers reject unbalanced journals at commit. Invoice paid ranges/statuses and one invoice per weighbridge ticket are also constrained. Financial edits use `reverse-journal` and `credit-note` operations instead of destructive admin updates.
 - Reports distinguish dispatch value, billed revenue, collected cash, credit notes, outstanding receivables, and cash outflows. Shift figures use the `Asia/Kabul` calendar day and include government payments and payroll advances.
+- Payroll and government obligations accrue to liabilities before payment. `/api/v1/finance/reconciliation` reports journal, invoice, payment-link, customer-balance, and FX integrity.
 
 ## 3. Anti-Fraud Weighbridge (Kanta) Flow
 

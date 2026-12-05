@@ -400,6 +400,7 @@ CREATE TABLE chart_of_accounts (
 CREATE TABLE journal_entries (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   entry_number    VARCHAR(32) UNIQUE NOT NULL,
+  reversal_of     VARCHAR(32),
   entry_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   memo            TEXT NOT NULL,
   posted_by       UUID REFERENCES users(id),
@@ -416,6 +417,24 @@ CREATE TABLE journal_lines (
 );
 
 CREATE INDEX idx_journal_lines_account ON journal_lines(account_code);
+
+CREATE TABLE erp_operations (
+  operation_id UUID PRIMARY KEY,
+  action VARCHAR(40) NOT NULL,
+  result TEXT NOT NULL,
+  recorded_by UUID REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE invoice_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  operation_id UUID NOT NULL,
+  invoice_id UUID NOT NULL REFERENCES invoices(id),
+  financial_ledger_id UUID NOT NULL REFERENCES financial_ledger(id),
+  amount_afn NUMERIC(16, 2) NOT NULL CHECK (amount_afn > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (operation_id, invoice_id)
+);
 
 -- ----------------------------------------------------------------------------
 -- 10. EXPENSES, SUPPLIERS AP, QC LAB (CoA), EXPORT CUSTOMS & CONSUMABLES STORE

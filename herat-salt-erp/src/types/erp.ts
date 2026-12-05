@@ -206,7 +206,7 @@ export interface InvoiceRecord {
   totalAfn: number;
   paidAfn: number;
   lockedUsdToAfn: number;
-  status: "ISSUED" | "PARTIAL" | "PAID";
+  status: "ISSUED" | "PARTIAL" | "PAID" | "CREDITED";
   issuedAt: string;
 }
 
@@ -275,6 +275,7 @@ export interface GlAccount {
 
 export interface JournalRecord {
   entryNumber: string;
+  reversalOf?: string;
   entryDate: string;
   memo: string;
   debitAccountCode: string;

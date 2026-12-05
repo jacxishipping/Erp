@@ -353,24 +353,8 @@ class ErpViewModel(application: Application) : AndroidViewModel(application) {
             pendingType = "TICKET",
             pendingPayload = ticket,
         ) { erp ->
-            val newInvoice = if (direction == TicketDirection.OUTBOUND_DISPATCH) {
-                InvoiceRecord(
-                    id = "inv-${UUID.randomUUID().toString().take(8)}",
-                    invoiceNumber = "INV-${LocalDate.now().year}-${(915 + erp.invoices.size).toString().padStart(4, '0')}",
-                    ticketNumber = ticketNo,
-                    customerName = ticket.counterpartyName,
-                    quantityMt = ticket.netWeightMt,
-                    totalAfn = ticket.totalValueAfn,
-                    paidAfn = if (paymentMethod == "CASH") ticket.totalValueAfn else 0.0,
-                    lockedUsdToAfn = erp.usdToAfn,
-                    status = if (paymentMethod == "CASH") "PAID" else "ISSUED",
-                    issuedAt = nowIso,
-                )
-            } else null
-
             erp.copy(
                 weighbridgeTickets = listOf(ticket) + erp.weighbridgeTickets,
-                invoices = if (newInvoice != null) listOf(newInvoice) + erp.invoices else erp.invoices,
             )
         }
         showMessage("Ticket $ticketNo issued (saved offline & queued)")

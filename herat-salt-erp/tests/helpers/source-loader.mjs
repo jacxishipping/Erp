@@ -103,6 +103,8 @@ export function fakePool({ failOn, respond, alreadyPaid = false, invoicePaid = 0
     else if (normalized.includes("FROM customers WHERE code")) rows = [{ id: "00000000-0000-4000-8000-000000000002" }];
     else if (normalized.startsWith("SELECT i.subtotal_amount")) rows = [{ subtotal_amount: 100, paid_afn: invoicePaid, locked_usd_to_afn: 71.5, status: invoiceStatus, customer_id: "db-buyer", code: "CUS-HRT-0001", company_name: "Test Wholesaler", outstanding_afn: 100 - invoicePaid }];
     else if (normalized.includes("FROM exchange_rates")) rows = [{ id: "fx-1", usd_to_afn: 71.5 }];
+    else if (normalized.startsWith("SELECT id FROM financial_ledger WHERE client_sync_id")) rows = [{ id: "ledger-db-1" }];
+    else if (normalized.startsWith("INSERT INTO invoices")) rows = [{ id: "invoice-db-new" }];
     else if (normalized.startsWith("INSERT INTO journal_entries")) rows = [{ id: "journal-1", entry_date: "2026-11-30T12:00:00Z" }];
     else if (normalized.startsWith("UPDATE customers") && normalized.includes("RETURNING")) rows = [{ outstanding_afn: Math.max(0, 100 - invoicePaid - Number(params[1])), company_name: "Test Wholesaler" }];
     else if (normalized.startsWith("UPDATE supplier_bills")) rows = alreadyPaid ? [] : [{ supplier_name: "Test Supplier", category: "OTHER", amount_afn: 100, due_date: "2026-11-30" }];

@@ -47,14 +47,14 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_invoice_paid_range') THEN
     ALTER TABLE invoices ADD CONSTRAINT chk_invoice_paid_range CHECK (paid_afn >= 0 AND paid_afn <= subtotal_amount);
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_invoice_status') THEN
-    ALTER TABLE invoices ADD CONSTRAINT chk_invoice_status CHECK (
-      (status = 'ISSUED' AND paid_afn = 0) OR
-      (status = 'PARTIAL' AND paid_afn > 0 AND paid_afn < subtotal_amount) OR
-      (status = 'PAID' AND paid_afn = subtotal_amount) OR
-      status = 'VOIDED'
-    );
-  END IF;
+  ALTER TABLE invoices DROP CONSTRAINT IF EXISTS chk_invoice_status;
+  ALTER TABLE invoices ADD CONSTRAINT chk_invoice_status CHECK (
+    (status = 'ISSUED' AND paid_afn = 0) OR
+    (status = 'PARTIAL' AND paid_afn > 0 AND paid_afn < subtotal_amount) OR
+    (status = 'PAID' AND paid_afn = subtotal_amount) OR
+    (status = 'CREDITED' AND paid_afn >= 0 AND paid_afn <= subtotal_amount) OR
+    status = 'VOIDED'
+  );
 END
 $$;
 
@@ -70,6 +70,33 @@ ALTER TABLE employees
 
 ALTER TABLE momp_royalty_assessments
   ADD COLUMN IF NOT EXISTS period_label VARCHAR(40);
+
+CREATE TABLE IF NOT EXISTS erp_operations (
+  operation_id UUID PRIMARY KEY,
+  action VARCHAR(40) NOT NULL,
+  result TEXT NOT NULL,
+  recorded_by UUID REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS invoice_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  operation_id UUID NOT NULL,
+  invoice_id UUID NOT NULL REFERENCES invoices(id),
+  financial_ledger_id UUID NOT NULL REFERENCES financial_ledger(id),
+  amount_afn NUMERIC(16, 2) NOT NULL CHECK (amount_afn > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (operation_id, invoice_id)
+);
+
+ALTER TABLE journal_entries
+  ADD COLUMN IF NOT EXISTS reversal_of VARCHAR(32);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_reversal_source
+  ON journal_entries(reversal_of) WHERE reversal_of IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_invoice_payments_operation
+  ON invoice_payments(operation_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_royalty_period_label
   ON momp_royalty_assessments(period_label) WHERE period_label IS NOT NULL;

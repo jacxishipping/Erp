@@ -264,6 +264,7 @@ class ErpRepository(context: Context) {
                 for (item in financeEntries) {
                     @Suppress("UNCHECKED_CAST")
                     val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    (map["entry"] as? MutableMap<String, Any?>)?.put("clientSyncId", item.clientSyncId)
                     val resp = api.postFinanceEntry(map)
                     if (resp.isSuccessful) {
                         dao.deletePending(item.clientSyncId)
@@ -274,6 +275,7 @@ class ErpRepository(context: Context) {
                 for (item in royaltyUpdates) {
                     @Suppress("UNCHECKED_CAST")
                     val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    map["operationId"] = item.clientSyncId
                     val resp = api.updateRoyaltyStatus(map)
                     if (resp.isSuccessful) {
                         dao.deletePending(item.clientSyncId)
@@ -284,6 +286,7 @@ class ErpRepository(context: Context) {
                 for (item in invoicePayments) {
                     @Suppress("UNCHECKED_CAST")
                     val map = gson.fromJson(item.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    map["operationId"] = item.clientSyncId
                     val resp = api.recordInvoicePayment(map)
                     if (resp.isSuccessful) {
                         dao.deletePending(item.clientSyncId)
@@ -294,6 +297,7 @@ class ErpRepository(context: Context) {
                 for (op in ops) {
                     @Suppress("UNCHECKED_CAST")
                     val map = gson.fromJson(op.payloadJson, Map::class.java) as? Map<String, Any?> ?: continue
+                    map["operationId"] = op.clientSyncId
                     val opResp = api.runOperation(map)
                     if (opResp.isSuccessful) {
                         dao.deletePending(op.clientSyncId)
