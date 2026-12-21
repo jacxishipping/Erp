@@ -6,7 +6,7 @@ on:
 
 jobs:
   web:
-    runs-on: ubuntu-latest
+    runs-on: runcloud-standard-4
     defaults:
       run:
         working-directory: herat-salt-erp
